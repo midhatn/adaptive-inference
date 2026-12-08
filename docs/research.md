@@ -345,3 +345,73 @@ reused; new upstream documentation is not evidence for the older installed SDK.
 Official continuation and SQLite pages were rechecked on 26 October 2026.
 Component, installed-SDK and complete model acceptance remain separate in the
 [evidence ledger](evidence.md#explicit-continuation-after-safe-expiry).
+
+### Colab T4/L4 runtime, Strata v0.2.28 / v0.2.29, and media engine compatibility
+
+Colab T4/L4 development (`feat/colab-t4-l4-always-on`, 8 December 2026) evaluated
+[`Niko1221/Strata` `v0.2.28`](https://github.com/Niko1221/Strata/releases/tag/v0.2.28)
+and the user-approved live upgrade
+[`Niko1221/Strata` `v0.2.29`](https://github.com/Niko1221/Strata/releases/tag/v0.2.29)
+(`3f72fa282604`, `strata-control 0.1.77` commit `c6957016d3345de2c4e1c8121cbf5f11dc6e0250`,
+`strata-engine 0.1.73` from `v0.2.29` `strata-feed.json`), serving the
+user-directed [`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`)](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/main/IQ3_S)
+checkpoint alongside `hermes-agent v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`),
+[`ComfyUI v0.47.0`](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0),
+the user-approved live upgrade
+[`ComfyUI v0.47.4`](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.4)
+(`d7ccaa84794dd08136aaa27cb9ca005f64444fa9`), and
+[`ComfyUI-GGUF`](https://github.com/city96/ComfyUI-GGUF) (`6ea2651`) on
+Python `3.14.8`. An optional newer candidate model
+(`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`) was logged in the freshness audit
+and explicitly rejected by the user (zero switch/download performed). Historical
+[`Niko1221/Strata#1493`](https://github.com/Niko1221/Strata/pull/1493)
+remains documented as upstream historical context only; no upstream PR edits
+are submitted without target-repo validation.
+
+Observed engine and environment findings on live Colab hardware:
+
+- **T4 `--mmap-experts --ple-io direct` & `POST /v1/vram`:** cold prompt speed
+  was `0.4–0.5 tok/s` (`61.0%` hit on `v0.2.29`) under host-paged expert reads.
+  `Strata v0.2.28` and `v0.2.29` adjust resident expert slots via `POST /v1/vram`
+  in `512 MiB` segments (~200–380 MiB overshoot/offset requiring a 1-shot retry),
+  and full restoration via `restore_vram(0)` required `vram_timeout_s=30.0`
+  (curing the earlier 5 s timeout).
+- **Scrubbed POSIX tool recipes:** under a scrubbed child environment,
+  `LinuxCompilerRecipe` requires `make` pinned + `PATH`, and `h264_nvenc`
+  requires `LD_LIBRARY_PATH=/usr/lib64-nvidia` plus `job_memory_mib=None`
+  because CUDA UVM reserves large virtual address space (`RLIMIT_AS` would
+  otherwise abort NVENC initialization).
+- **`ComfyUI-GGUF` `minimax` arch gap:** `unsloth/MiniMax-H3-GGUF` could not
+  be loaded by `city96/ComfyUI-GGUF` (`6ea2651`, Apache-2.0, last commit `2026-01-12`,
+  missing `minimax` architecture). Upstream GitHub API inspection on `2026-12-08`
+  confirmed open issue [`city96/ComfyUI-GGUF#471`](https://github.com/city96/ComfyUI-GGUF/issues/471)
+  and open unmerged PRs `#473`, `#476`, `#480`, `#481` (`Gingertrout:fix/minimax-h3-gguf-loading`,
+  `700b1f41a809`), `#492` (`variouscafe:qwen3vl-mmproj-support`, `0314c534e503`), and
+  `#493` (`LSDJesus:minimax-h3`, `fe64072d55c3`), plus an active Apache-2.0 fork
+  [`molbal/ComfyUI-GGUF`](https://github.com/molbal/ComfyUI-GGUF) (`35da9968d8ee`,
+  `2026-11-26`, 116 stars) supporting MiniMax-H3 GGUF and ComfyUI Dynamic VRAM.
+  To avoid adopting an unverified third-party fork without its own qualification,
+  L4 media runs used official [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3)
+  8-bit `safetensors` (`minimax_h3_ref2va_pruned_int8_convrot.safetensors` +
+  `qwen3vl_32b_minimax_h3_int8_convrot.safetensors`) paired with
+  [`Comfy-Org/Qwen-Image-2.1`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)
+  BF16 VAE (`qwen_image_2.1_vae_bf16.safetensors`) and
+  [`unsloth/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF)
+  (`Q8_0`). Evaluating `molbal/ComfyUI-GGUF` (or merged upstream PRs `#481`/`#492`/`#493`)
+  with the `Q4_K_M` text encoder remains a concrete candidate to reclaim >10 GiB
+  of host RAM headroom on L4 (`25.3 GiB` INT8 text encoder vs `Q4_K_M` GGUF).
+- **L4 memory floor revalidation:** Windows' `2 * bundle_bytes + 7 GiB`
+  (`103.3 GiB`) refuses on L4 (`52.96 GiB` RAM, 0 swap). With Strata Tier-2
+  parked and `--cache-none`, `MiniMax-H3` 141f succeeded with `1.196–1.473 GiB`
+  min free RAM (`1.218 GiB` under `v0.47.4` 20-step, `< 7 GiB` margin) and
+  `22,750.88–23,006.88 MiB` peak VRAM (`~27–283 MiB` below L4's `23,034 MiB`
+  ceiling), motivating the explicit `--revalidated-ram-floor-gib 48.0` flag
+  rather than lowering safety checks silently.
+- **Step 4 vision vs audio separation:** technical stream/onset checks passed;
+  upgrading to `ComfyUI v0.47.4` with the full 20-step `MiniMax-H3` run
+  (`304.03 s`, `6.4 tok/s`, `90.3%` hit) improved identity preservation and
+  motion consistency over the earlier `v0.47.0` 8-step run (`l4_vision_review.json`),
+  while still honestly reporting frame-140 side-view checkered texture drift,
+  and `semantic_audio_acceptance` remains `incomplete`
+  (`vision_cannot_substitute_for_audio=True`). See the
+  [Colab evidence ledger](evidence.md#google-colab-t4-and-l4-verification--8-december-2026).

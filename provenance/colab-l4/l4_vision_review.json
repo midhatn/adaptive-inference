@@ -1,0 +1,23 @@
+{
+  "schema": "adaptive.colab.l4-vision-review.v1",
+  "status": 200,
+  "elapsed_s": 244.5,
+  "content": "**Reference (1st):** A sharply focused red open\u2011wheel formula car (F3/F\u2011Renault style) with a tall airbox, rounded red nose carrying white decals, red mirrors, blue front\u2011wing/sidepod accents and a blue rear wing; driver in a silver helmet with a red visor band, on plain grey asphalt, no motion blur.\n\n**Keyframes (2nd, 3rd):** Two *blue* formula cars in a panning shot, heavily streaked background and bodywork, drivers in red and yellow helmets. The cars are a different, lower/modern silhouette than the reference.\n\n**Evaluation:**\n- **Identity preservation \u2013 poor.** The reference's signature red body + blue wing is lost; the video cars are predominantly blue with different proportions and bodywork, so the subject car is not the same vehicle.\n- **Artifacting \u2013 high.** Both frames show severe horizontal motion smear, ghosting around wheels/wings, and color banding in the background; edges are smeared rather than crisp.\n- **Motion consistency \u2013 weak.** The reference is a static, sharp image, while the keyframes impose strong panning blur that doesn't match the reference's clean look; the car's orientation and the number of cars also change between frames, breaking continuity with the single\u2011car reference.\n\nOverall, the video fails to preserve the reference car's identity and color scheme, and the heavy blur/artifacting undermines a faithful, consistent",
+  "reasoning_content": "The user wants a concise evaluation comparing a reference image (1st) against two video keyframes (2nd and 3rd). I need to look carefully at each.\n\nReference image: A red open-wheel formula car (looks like a Formula 3 / Formula Renault style car) with a blue rear wing, blue accents on the front wing and sidepods, a driver in a silver helmet with a red visor stripe. The car is on a grey asphalt track, sharp focus, no motion blur. The car has a distinctive red nose with white sponsor decals, red s",
+  "usage": {
+    "prompt_tokens": 974,
+    "completion_tokens": 640,
+    "total_tokens": 1614,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 337
+    }
+  },
+  "images_inspected": [
+    "/content/ComfyUI/output/turbo_q8_step3_00001_.png",
+    "/tmp/l4_step3_adaptive/keyframes/kf_01.png",
+    "/tmp/l4_step3_adaptive/keyframes/kf_03.png"
+  ]
+}

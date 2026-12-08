@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from paused_expiry_lineage import fingerprint
+import colab_linux_lineage
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = 'provenance/automatic-tool-recovery'
@@ -66,10 +67,11 @@ def inputs(root=None):
     root = ROOT if root is None else root
     rows = record(root)
     if rows is None:
-        return ci_fixture_inputs(root)
+        return [*ci_fixture_inputs(root), *colab_linux_lineage.inputs(root)]
     return [root / ARCHIVE / 'source-lineage.json',
             *(root / row['predecessor_source'] for row in rows['files'].values()),
-            *ci_fixture_inputs(root)]
+            *ci_fixture_inputs(root),
+            *colab_linux_lineage.inputs(root)]
 
 
 def retained(relative, row, root):
@@ -88,6 +90,7 @@ def retained(relative, row, root):
 def predecessor(relative, data, root=None):
     """Project known complete successor bytes; unknown bytes remain unknown."""
     root = ROOT if root is None else root
+    data = colab_linux_lineage.predecessor(relative, data, root)
     data = ci_fixture_predecessor(relative, data, root)
     rows = record(root)
     row = None if rows is None else rows['files'].get(relative)
@@ -107,8 +110,13 @@ def runtime_view(current, root=None):
     rows = record(root)
     result = dict(current)
     if rows is None:
-        return result
+        return colab_linux_lineage.runtime_view(result, root)
     baseline = rows['baseline_runtime']
+    # Already projected exact predecessors are allowed for composed readers.
+    if set(result) == set(baseline):
+        if {name: hashlib.sha256(data).hexdigest() for name, data in result.items()} == baseline:
+            return result
+    result = colab_linux_lineage.runtime_view(result, root)
     if set(result) != set(baseline):
         raise AssertionError('Changed automatic-tool-recovery runtime closure')
     for name, pin in baseline.items():
@@ -121,12 +129,13 @@ def runtime_view(current, root=None):
 def restore(tree, relative, root=None):
     """AST restoration also requires exact complete on-disk successor bytes."""
     root = ROOT if root is None else root
+    tree = colab_linux_lineage.restore(tree, relative, root)
     rows = record(root)
     source = 'src/adaptive_inference/' + relative
     row = None if rows is None else rows['files'].get(source)
     if row is None or fingerprint(tree) != row['successor_ast_sha256']:
         return tree
-    data = (root / source).read_bytes()
+    data = colab_linux_lineage.predecessor(source, (root / source).read_bytes(), root)
     if hashlib.sha256(data).hexdigest() != row['successor_sha256']:
         raise AssertionError('Changed complete reboot-budget source (automatic-tool-recovery source): ' + relative)
     return ast.parse(predecessor(source, data, root))

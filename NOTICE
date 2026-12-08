@@ -133,3 +133,15 @@ license depends on the selected build and enabled components. Preserve that
 build's own license and configuration records. NVIDIA Video Codec SDK and FFmpeg
 documentation inform the NVENC command and probe oracle, with citations in
 REFERENCES.bib; no NVIDIA SDK source or binaries are copied.
+
+The standalone Linux/Colab runtime (src/adaptive_inference/colab/ and
+examples/colab/) is original Apache-2.0 project code that interoperates over
+local HTTP and subprocess boundaries with externally installed engines and model
+weights: Strata v0.2.28 and v0.2.29 (MIT), Hermes Agent v0.23.6 (MIT), ComfyUI
+v0.47.0 and v0.47.4 (GPL-3.0), ComfyUI-GGUF commit 6ea2651 (Apache-2.0),
+ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF (Apache-2.0 base model terms),
+unsloth/Qwen-Image-2.1-Turbo-GGUF and Comfy-Org/Qwen-Image-2.1 (Apache-2.0),
+and Comfy-Org/MiniMax-H3 (upstream MiniMax model license terms). None of those
+external engines, custom nodes, or model weights are bundled, linked as source,
+or redistributed in this repository or its Python wheel; operators acquire them
+separately under their respective licenses as recorded in REFERENCES.bib.

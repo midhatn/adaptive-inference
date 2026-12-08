@@ -1,0 +1,50 @@
+{
+  "prompt_id": "0a6be81d-ecb5-478b-a08c-1844afa67f4d",
+  "elapsed_s": 97.66,
+  "min_available_ram_gib": 34.182,
+  "peak_vram_used_mib": 21848.88,
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "0a6be81d-ecb5-478b-a08c-1844afa67f4d",
+          "timestamp": 1796709748661
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [],
+          "prompt_id": "0a6be81d-ecb5-478b-a08c-1844afa67f4d",
+          "timestamp": 1796709748662
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "0a6be81d-ecb5-478b-a08c-1844afa67f4d",
+          "timestamp": 1796709845446
+        }
+      ]
+    ]
+  },
+  "outputs": {
+    "9": {
+      "images": [
+        {
+          "filename": "turbo_q8_ref_00001_.png",
+          "subfolder": "",
+          "type": "output",
+          "metadata": {
+            "kind": "image",
+            "width": 1024,
+            "height": 576
+          }
+        }
+      ]
+    }
+  }
+}

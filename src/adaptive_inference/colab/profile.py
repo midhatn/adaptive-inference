@@ -1,0 +1,764 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Colab T4/L4 deployment profile, tool binary pinning, and isolated wheel RECORD verification.
+
+Implements `ColabProfile` (`adaptive.colab.linux-agent.v1`) for Google Colab T4
+and L4 runtimes using Strata `v0.2.29` (`IQ3_S` checkpoint
+`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF`), Hermes `v0.23.6`, and ComfyUI
+`v0.47.4`.
+
+`verify_colab_wheel_installation` verifies regular-wheel `RECORD` SHA-256 digests
+and dependency pins (`aiohttp==3.14.5`, `psutil==7.2.2`) inside isolated `uv`/venv
+environments (`sys.prefix != sys.base_prefix` is permitted), while strictly
+refusing editable installs and dirty checkout-injected module paths.
+"""
+from __future__ import annotations
+
+import base64
+from copy import deepcopy
+from dataclasses import dataclass, field
+import hashlib
+from importlib import metadata
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+from typing import Any, Callable, Mapping, Sequence
+from urllib.parse import urlsplit
+
+from adaptive_inference.config import Config
+from adaptive_inference.handoff import ToolRequirements
+
+COLAB_PROFILE_SCHEMA = "adaptive.colab.linux-agent.v1"
+IQ3S_CHECKPOINT_REPO = "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+IQ3S_QUANTIZATION = "IQ3_S"
+STRATA_TARGET_VERSION = "0.2.29"
+HERMES_TARGET_VERSION = "0.23.6"
+COMFYUI_TARGET_VERSION = "0.47.4"
+
+REQUIRED_MAX_CONTEXT = 65536
+REQUIRED_MAX_TOKENS = 10923
+REQUIRED_REASONING_EFFORT = "high"
+REQUIRED_REASONING_BUDGET_TOKENS = 8192
+REQUIRED_PLE_IO = "direct"
+
+REQUIRED_DEPENDENCY_PINS: dict[str, str] = {
+    "aiohttp": "3.14.5",
+    "psutil": "7.2.2",
+}
+
+REQUIRED_COLAB_WHEEL_MODULES: frozenset[str] = frozenset(
+    {
+        "__init__.py",
+        "config.py",
+        "gateway.py",
+        "handoff.py",
+        "task_spec.py",
+        "task_store.py",
+        "colab/__init__.py",
+        "colab/posix_process.py",
+        "colab/nvml_linux.py",
+        "colab/boot_state.py",
+        "colab/strata_adapter.py",
+        "colab/linux_activity.py",
+        "colab/colab_host.py",
+        "colab/linux_recipes.py",
+        "colab/hermes_bridge.py",
+        "colab/profile.py",
+    }
+)
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+T4_PRESET_ENVELOPE: dict[str, Any] = {
+    "runtime_tier": "t4",
+    "gpu_name": "Tesla T4",
+    "vram_total_mib": 15360,
+    "min_ram_gib": 10.0,
+    "min_vram_mib": 12000.0,
+    "min_disk_gib": 40.0,
+    "require_low_ram_flags": True,
+    "comfy_media_capable": False,
+    "restore_requirements": {"ram_gib": 4.0, "commit_gib": 4.0, "vram_mib": 8000.0},
+}
+
+L4_PRESET_ENVELOPE: dict[str, Any] = {
+    "runtime_tier": "l4",
+    "gpu_name": "NVIDIA L4",
+    "vram_total_mib": 23034,
+    "min_ram_gib": 32.0,
+    "min_vram_mib": 18000.0,
+    "min_disk_gib": 80.0,
+    "require_low_ram_flags": False,
+    "comfy_media_capable": True,
+    "restore_requirements": {"ram_gib": 6.0, "commit_gib": 6.0, "vram_mib": 10000.0},
+}
+
+
+class ColabProfileError(ValueError):
+    """Raised when a ColabProfile or hardware envelope fails validation."""
+
+
+class WheelVerificationError(RuntimeError):
+    """Raised when wheel RECORD, dependency pins, or module origin checks fail."""
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _validate_sha256(value: Any, label: str) -> str:
+    if type(value) is not str or _SHA256_RE.fullmatch(value) is None:
+        raise ColabProfileError(f"{label} must be a 64-char lowercase SHA-256 hex digest")
+    return value
+
+
+def _is_abs_path(p: Path) -> bool:
+    return p.is_absolute() or PurePosixPath(p.as_posix()).is_absolute()
+
+
+def _validate_abs_path(value: Any, label: str) -> Path:
+    if isinstance(value, Path):
+        p = value
+    elif isinstance(value, str) and value.strip():
+        p = Path(value)
+    else:
+        raise ColabProfileError(f"{label} must be a non-empty path")
+    if not _is_abs_path(p):
+        raise ColabProfileError(f"{label} must be an absolute path: {p}")
+    return p
+
+
+@dataclass(frozen=True)
+class ToolBinaryPin:
+    """Absolute path + SHA-256 pin for a Linux runtime tool binary."""
+
+    name: str
+    path: Path
+    sha256: str
+
+    def verify(self) -> Path:
+        if not self.name or not isinstance(self.name, str):
+            raise ColabProfileError("ToolBinaryPin requires a non-empty tool name")
+        _validate_sha256(self.sha256, f"tool_pins[{self.name!r}].sha256")
+        if not self.path.is_absolute():
+            raise ColabProfileError(f"tool_pins[{self.name!r}].path must be absolute")
+        resolved = self.path.resolve(strict=True)
+        if not resolved.is_file():
+            raise ColabProfileError(f"Pinned tool {self.name!r} is not a file: {self.path}")
+        actual = _sha256_file(resolved)
+        if actual != self.sha256:
+            raise ColabProfileError(
+                f"Pinned tool {self.name!r} SHA-256 mismatch: expected {self.sha256}, got {actual}"
+            )
+        return resolved
+
+    def to_dict(self) -> dict[str, str]:
+        return {"path": str(self.path), "sha256": self.sha256}
+
+
+@dataclass(frozen=True)
+class ColabProfile:
+    """Validated deployment profile (`adaptive.colab.linux-agent.v1`) for Colab T4 & L4."""
+
+    runtime_tier: str
+    strata_dir: Path
+    model_dir: Path
+    pack_dir: Path
+    local_state_dir: Path
+    gateway: Config
+    persist_dir: Path | None = None
+    strata_port: int = 18098
+    host_python: Path = Path("/content/ai_venv/bin/python")
+    worker_python: Path = Path("/content/hermes-agent/.venv/bin/python")
+    hermes_source_dir: Path = Path("/content/hermes-agent")
+    strata_version: str = STRATA_TARGET_VERSION
+    hermes_version: str = HERMES_TARGET_VERSION
+    comfyui_version: str = COMFYUI_TARGET_VERSION
+    model_repo: str = IQ3S_CHECKPOINT_REPO
+    quantization: str = IQ3S_QUANTIZATION
+    max_context: int = REQUIRED_MAX_CONTEXT
+    max_tokens: int = REQUIRED_MAX_TOKENS
+    reasoning_effort: str = REQUIRED_REASONING_EFFORT
+    reasoning_budget_tokens: int = REQUIRED_REASONING_BUDGET_TOKENS
+    experimental_speed_projection: bool = False
+    ple_io: str = REQUIRED_PLE_IO
+    vram_elastic: bool = True
+    require_regular_wheel: bool = True
+    tool_pins: dict[str, ToolBinaryPin] = field(default_factory=dict)
+    restore_requirements: ToolRequirements = ToolRequirements(ram_gib=4.0, commit_gib=4.0, vram_mib=8000.0)
+    dependency_pins: dict[str, str] = field(default_factory=lambda: dict(REQUIRED_DEPENDENCY_PINS))
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        if self.runtime_tier not in ("t4", "l4"):
+            raise ColabProfileError(f"Unsupported runtime_tier {self.runtime_tier!r}; expected 't4' or 'l4'")
+        if self.strata_version != STRATA_TARGET_VERSION:
+            raise ColabProfileError(f"strata_version must be {STRATA_TARGET_VERSION!r}")
+        if self.hermes_version != HERMES_TARGET_VERSION:
+            raise ColabProfileError(f"hermes_version must be {HERMES_TARGET_VERSION!r}")
+        if self.comfyui_version != COMFYUI_TARGET_VERSION:
+            raise ColabProfileError(f"comfyui_version must be {COMFYUI_TARGET_VERSION!r}")
+        if self.model_repo != IQ3S_CHECKPOINT_REPO or self.quantization != IQ3S_QUANTIZATION:
+            raise ColabProfileError(
+                f"Profile must preserve {IQ3S_CHECKPOINT_REPO} ({IQ3S_QUANTIZATION})"
+            )
+        if type(self.max_context) is not int or self.max_context != REQUIRED_MAX_CONTEXT:
+            raise ColabProfileError(f"max_context must remain {REQUIRED_MAX_CONTEXT}")
+        if type(self.max_tokens) is not int or self.max_tokens != REQUIRED_MAX_TOKENS:
+            raise ColabProfileError(f"max_tokens must remain {REQUIRED_MAX_TOKENS}")
+        if self.reasoning_effort != REQUIRED_REASONING_EFFORT:
+            raise ColabProfileError(f"reasoning_effort must remain {REQUIRED_REASONING_EFFORT!r}")
+        if (
+            type(self.reasoning_budget_tokens) is not int
+            or self.reasoning_budget_tokens != REQUIRED_REASONING_BUDGET_TOKENS
+        ):
+            raise ColabProfileError(
+                f"reasoning_budget_tokens must remain {REQUIRED_REASONING_BUDGET_TOKENS}"
+            )
+        if self.experimental_speed_projection is not False:
+            raise ColabProfileError("experimental_speed_projection must remain False")
+        if self.ple_io != REQUIRED_PLE_IO:
+            raise ColabProfileError(f"ple_io must remain {REQUIRED_PLE_IO!r}")
+
+        for p, label in (
+            (self.strata_dir, "strata_dir"),
+            (self.model_dir, "model_dir"),
+            (self.pack_dir, "pack_dir"),
+            (self.local_state_dir, "local_state_dir"),
+            (self.host_python, "host_python"),
+            (self.worker_python, "worker_python"),
+            (self.hermes_source_dir, "hermes_source_dir"),
+        ):
+            if not isinstance(p, Path) or not _is_abs_path(p):
+                raise ColabProfileError(f"{label} must be an absolute Path")
+        if self.persist_dir is not None and (not isinstance(self.persist_dir, Path) or not _is_abs_path(self.persist_dir)):
+            raise ColabProfileError("persist_dir must be None or an absolute Path")
+
+        if not isinstance(self.gateway, Config):
+            raise ColabProfileError("gateway must be a validated Config instance")
+        self.gateway.validate()
+        if self.gateway.backend_kind != "strata":
+            raise ColabProfileError("ColabProfile requires gateway backend_kind='strata'")
+        parsed_backend = urlsplit(self.gateway.backend_url)
+        if (
+            self.gateway.host != "127.0.0.1"
+            or parsed_backend.hostname != "127.0.0.1"
+            or parsed_backend.port != self.strata_port
+            or self.gateway.port == self.strata_port
+        ):
+            raise ColabProfileError(
+                f"Gateway must bind loopback 127.0.0.1 != Strata port {self.strata_port} and target 127.0.0.1:{self.strata_port}"
+            )
+        if not isinstance(self.restore_requirements, ToolRequirements):
+            raise ColabProfileError("restore_requirements must be ToolRequirements")
+        for key, expected_ver in REQUIRED_DEPENDENCY_PINS.items():
+            if self.dependency_pins.get(key) != expected_ver:
+                raise ColabProfileError(
+                    f"dependency_pins[{key!r}] must be {expected_ver!r}"
+                )
+        for name, pin in self.tool_pins.items():
+            if not isinstance(pin, ToolBinaryPin) or pin.name != name:
+                raise ColabProfileError(f"Invalid ToolBinaryPin entry for {name!r}")
+            _validate_sha256(pin.sha256, f"tool_pins[{name!r}].sha256")
+            if not pin.path.is_absolute():
+                raise ColabProfileError(f"tool_pins[{name!r}].path must be absolute")
+
+    @property
+    def hardware_envelope(self) -> dict[str, Any]:
+        return deepcopy(T4_PRESET_ENVELOPE if self.runtime_tier == "t4" else L4_PRESET_ENVELOPE)
+
+    @classmethod
+    def t4_preset(
+        cls,
+        *,
+        strata_dir: Path | str = "/content/strata",
+        model_dir: Path | str = "/content/models/iq3_s",
+        pack_dir: Path | str = "/content/packs/iq3_s",
+        local_state_dir: Path | str = "/tmp/adaptive_state",
+        persist_dir: Path | str | None = None,
+        host_python: Path | str = "/content/ai_venv/bin/python",
+        worker_python: Path | str = "/content/hermes-agent/.venv/bin/python",
+        hermes_source_dir: Path | str = "/content/hermes-agent",
+        gateway_port: int = 18100,
+        strata_port: int = 18098,
+        tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None = None,
+    ) -> ColabProfile:
+        return cls._build_preset(
+            runtime_tier="t4",
+            strata_dir=strata_dir,
+            model_dir=model_dir,
+            pack_dir=pack_dir,
+            local_state_dir=local_state_dir,
+            persist_dir=persist_dir,
+            host_python=host_python,
+            worker_python=worker_python,
+            hermes_source_dir=hermes_source_dir,
+            gateway_port=gateway_port,
+            strata_port=strata_port,
+            tool_pins=tool_pins,
+        )
+
+    @classmethod
+    def l4_preset(
+        cls,
+        *,
+        strata_dir: Path | str = "/content/strata",
+        model_dir: Path | str = "/content/models/iq3_s",
+        pack_dir: Path | str = "/content/packs/iq3_s",
+        local_state_dir: Path | str = "/tmp/adaptive_state",
+        persist_dir: Path | str | None = None,
+        host_python: Path | str = "/content/ai_venv/bin/python",
+        worker_python: Path | str = "/content/hermes-agent/.venv/bin/python",
+        hermes_source_dir: Path | str = "/content/hermes-agent",
+        gateway_port: int = 18100,
+        strata_port: int = 18098,
+        tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None = None,
+    ) -> ColabProfile:
+        return cls._build_preset(
+            runtime_tier="l4",
+            strata_dir=strata_dir,
+            model_dir=model_dir,
+            pack_dir=pack_dir,
+            local_state_dir=local_state_dir,
+            persist_dir=persist_dir,
+            host_python=host_python,
+            worker_python=worker_python,
+            hermes_source_dir=hermes_source_dir,
+            gateway_port=gateway_port,
+            strata_port=strata_port,
+            tool_pins=tool_pins,
+        )
+
+    @classmethod
+    def _build_preset(
+        cls,
+        *,
+        runtime_tier: str,
+        strata_dir: Path | str,
+        model_dir: Path | str,
+        pack_dir: Path | str,
+        local_state_dir: Path | str,
+        persist_dir: Path | str | None,
+        host_python: Path | str,
+        worker_python: Path | str,
+        hermes_source_dir: Path | str,
+        gateway_port: int,
+        strata_port: int,
+        tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None,
+    ) -> ColabProfile:
+        env_spec = T4_PRESET_ENVELOPE if runtime_tier == "t4" else L4_PRESET_ENVELOPE
+        rr = env_spec["restore_requirements"]
+        parsed_pins: dict[str, ToolBinaryPin] = {}
+        if tool_pins:
+            for k, v in tool_pins.items():
+                if isinstance(v, ToolBinaryPin):
+                    parsed_pins[k] = v
+                else:
+                    parsed_pins[k] = ToolBinaryPin(
+                        name=k,
+                        path=_validate_abs_path(v.get("path"), f"tool_pins[{k!r}].path"),
+                        sha256=_validate_sha256(v.get("sha256"), f"tool_pins[{k!r}].sha256"),
+                    )
+        gw = Config(
+            host="127.0.0.1",
+            port=gateway_port,
+            backend_kind="strata",
+            backend_url=f"http://127.0.0.1:{strata_port}/v1",
+            backend_revision=f"strata-{STRATA_TARGET_VERSION}",
+        )
+        return cls(
+            runtime_tier=runtime_tier,
+            strata_dir=_validate_abs_path(strata_dir, "strata_dir"),
+            model_dir=_validate_abs_path(model_dir, "model_dir"),
+            pack_dir=_validate_abs_path(pack_dir, "pack_dir"),
+            local_state_dir=_validate_abs_path(local_state_dir, "local_state_dir"),
+            persist_dir=_validate_abs_path(persist_dir, "persist_dir") if persist_dir is not None else None,
+            host_python=_validate_abs_path(host_python, "host_python"),
+            worker_python=_validate_abs_path(worker_python, "worker_python"),
+            hermes_source_dir=_validate_abs_path(hermes_source_dir, "hermes_source_dir"),
+            gateway=gw,
+            strata_port=strata_port,
+            tool_pins=parsed_pins,
+            restore_requirements=ToolRequirements(**rr),
+        )
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ColabProfile:
+        if not isinstance(data, Mapping):
+            raise ColabProfileError("ColabProfile payload must be a JSON object")
+        if data.get("schema") != COLAB_PROFILE_SCHEMA:
+            raise ColabProfileError(f"Unsupported profile schema {data.get('schema')!r}")
+
+        gw_raw = data.get("gateway")
+        if not isinstance(gw_raw, Mapping):
+            raise ColabProfileError("Profile missing gateway section")
+        gateway = Config.from_dict(dict(gw_raw))
+
+        pins_raw = data.get("tool_pins", {})
+        if not isinstance(pins_raw, Mapping):
+            raise ColabProfileError("tool_pins must be a mapping")
+        tool_pins: dict[str, ToolBinaryPin] = {}
+        for name, entry in pins_raw.items():
+            if not isinstance(entry, Mapping):
+                raise ColabProfileError(f"tool_pins[{name!r}] must be an object")
+            tool_pins[str(name)] = ToolBinaryPin(
+                name=str(name),
+                path=_validate_abs_path(entry.get("path"), f"tool_pins[{name!r}].path"),
+                sha256=_validate_sha256(entry.get("sha256"), f"tool_pins[{name!r}].sha256"),
+            )
+
+        rr_raw = data.get("restore_requirements")
+        if rr_raw is None:
+            tier = data.get("runtime_tier", "t4")
+            env_spec = T4_PRESET_ENVELOPE if tier == "t4" else L4_PRESET_ENVELOPE
+            rr_obj = ToolRequirements(**env_spec["restore_requirements"])
+        elif isinstance(rr_raw, Mapping):
+            rr_obj = ToolRequirements(
+                ram_gib=float(rr_raw["ram_gib"]),
+                commit_gib=float(rr_raw["commit_gib"]),
+                vram_mib=float(rr_raw["vram_mib"]),
+            )
+        else:
+            raise ColabProfileError("Invalid restore_requirements")
+
+        persist_raw = data.get("persist_dir")
+        return cls(
+            runtime_tier=str(data.get("runtime_tier")),
+            strata_dir=_validate_abs_path(data.get("strata_dir"), "strata_dir"),
+            model_dir=_validate_abs_path(data.get("model_dir"), "model_dir"),
+            pack_dir=_validate_abs_path(data.get("pack_dir"), "pack_dir"),
+            local_state_dir=_validate_abs_path(data.get("local_state_dir"), "local_state_dir"),
+            persist_dir=_validate_abs_path(persist_raw, "persist_dir") if persist_raw is not None else None,
+            host_python=_validate_abs_path(data.get("host_python", "/content/ai_venv/bin/python"), "host_python"),
+            worker_python=_validate_abs_path(data.get("worker_python", "/content/hermes-agent/.venv/bin/python"), "worker_python"),
+            hermes_source_dir=_validate_abs_path(data.get("hermes_source_dir", "/content/hermes-agent"), "hermes_source_dir"),
+            gateway=gateway,
+            strata_port=int(data.get("strata_port", 18098)),
+            strata_version=str(data.get("strata_version", STRATA_TARGET_VERSION)),
+            hermes_version=str(data.get("hermes_version", HERMES_TARGET_VERSION)),
+            comfyui_version=str(data.get("comfyui_version", COMFYUI_TARGET_VERSION)),
+            model_repo=str(data.get("model_repo", IQ3S_CHECKPOINT_REPO)),
+            quantization=str(data.get("quantization", IQ3S_QUANTIZATION)),
+            max_context=data.get("max_context", REQUIRED_MAX_CONTEXT),
+            max_tokens=data.get("max_tokens", REQUIRED_MAX_TOKENS),
+            reasoning_effort=data.get("reasoning_effort", REQUIRED_REASONING_EFFORT),
+            reasoning_budget_tokens=data.get(
+                "reasoning_budget_tokens", REQUIRED_REASONING_BUDGET_TOKENS
+            ),
+            experimental_speed_projection=data.get("experimental_speed_projection", False),
+            ple_io=data.get("ple_io", REQUIRED_PLE_IO),
+            vram_elastic=bool(data.get("vram_elastic", True)),
+            require_regular_wheel=bool(data.get("require_regular_wheel", True)),
+            tool_pins=tool_pins,
+            restore_requirements=rr_obj,
+            dependency_pins=dict(data.get("dependency_pins", REQUIRED_DEPENDENCY_PINS)),
+        )
+
+    @classmethod
+    def load(cls, path: Path | str) -> ColabProfile:
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": COLAB_PROFILE_SCHEMA,
+            "runtime_tier": self.runtime_tier,
+            "strata_dir": str(self.strata_dir),
+            "model_dir": str(self.model_dir),
+            "pack_dir": str(self.pack_dir),
+            "local_state_dir": str(self.local_state_dir),
+            "persist_dir": str(self.persist_dir) if self.persist_dir is not None else None,
+            "host_python": str(self.host_python),
+            "worker_python": str(self.worker_python),
+            "hermes_source_dir": str(self.hermes_source_dir),
+            "strata_port": self.strata_port,
+            "strata_version": self.strata_version,
+            "hermes_version": self.hermes_version,
+            "comfyui_version": self.comfyui_version,
+            "model_repo": self.model_repo,
+            "quantization": self.quantization,
+            "max_context": self.max_context,
+            "max_tokens": self.max_tokens,
+            "reasoning_effort": self.reasoning_effort,
+            "reasoning_budget_tokens": self.reasoning_budget_tokens,
+            "experimental_speed_projection": self.experimental_speed_projection,
+            "ple_io": self.ple_io,
+            "vram_elastic": self.vram_elastic,
+            "require_regular_wheel": self.require_regular_wheel,
+            "tool_pins": {k: v.to_dict() for k, v in sorted(self.tool_pins.items())},
+            "restore_requirements": {
+                "ram_gib": self.restore_requirements.ram_gib,
+                "commit_gib": self.restore_requirements.commit_gib,
+                "vram_mib": self.restore_requirements.vram_mib,
+            },
+            "dependency_pins": dict(self.dependency_pins),
+            "gateway": {
+                "listen": {
+                    "host": self.gateway.host,
+                    "port": self.gateway.port,
+                    "api_key_env": self.gateway.api_key_env,
+                },
+                "backend": {
+                    "kind": self.gateway.backend_kind,
+                    "base_url": self.gateway.backend_url,
+                    "api_key_env": self.gateway.backend_key_env,
+                    "revision": self.gateway.backend_revision,
+                },
+                "default_class": self.gateway.default_class,
+                "scheduler": {
+                    "max_pending": self.gateway.max_pending,
+                    "queue_timeout_s": self.gateway.queue_timeout_s,
+                    "normal_boost_s": self.gateway.normal_boost_s,
+                    "max_cost_delay_s": self.gateway.max_cost_delay_s,
+                },
+                "resources": {
+                    "min_available_ram_gib": self.gateway.min_available_ram_gib,
+                    "adaptive_headroom": self.gateway.adaptive_headroom,
+                    "recovery_margin_gib": self.gateway.recovery_margin_gib,
+                    "recovery_seconds": self.gateway.recovery_seconds,
+                    "max_sample_age_s": self.gateway.max_sample_age_s,
+                },
+                "limits": {
+                    "upstream_timeout_s": self.gateway.upstream_timeout_s,
+                    "upstream_read_timeout_s": self.gateway.upstream_read_timeout_s,
+                    "max_body_bytes": self.gateway.max_body_bytes,
+                    "max_response_bytes": self.gateway.max_response_bytes,
+                },
+            },
+        }
+
+
+def verify_tool_pins(
+    profile: ColabProfile,
+    *,
+    required_tools: Sequence[str] = (),
+) -> dict[str, str]:
+    """Verify every pinned binary exists on disk and matches its declared SHA-256."""
+    missing = [name for name in required_tools if name not in profile.tool_pins]
+    if missing:
+        raise ColabProfileError(f"Profile missing required tool binary pins: {missing}")
+    verified: dict[str, str] = {}
+    for name, pin in sorted(profile.tool_pins.items()):
+        resolved = pin.verify()
+        verified[name] = str(resolved)
+    return verified
+
+
+def validate_hardware_envelope(
+    profile: ColabProfile,
+    *,
+    available_ram_gib: float,
+    total_vram_mib: float,
+    available_disk_gib: float,
+    gpu_name: str | None = None,
+) -> dict[str, Any]:
+    """Check observed Colab T4/L4 hardware metrics against the profile envelope."""
+    env = profile.hardware_envelope
+    deficit: dict[str, float] = {}
+    if available_ram_gib < env["min_ram_gib"]:
+        deficit["ram_gib"] = round(env["min_ram_gib"] - available_ram_gib, 4)
+    if total_vram_mib < env["min_vram_mib"]:
+        deficit["vram_mib"] = round(env["min_vram_mib"] - total_vram_mib, 2)
+    if available_disk_gib < env["min_disk_gib"]:
+        deficit["disk_gib"] = round(env["min_disk_gib"] - available_disk_gib, 4)
+    fits = not deficit
+    return {
+        "fits": fits,
+        "runtime_tier": profile.runtime_tier,
+        "expected_gpu": env["gpu_name"],
+        "observed_gpu": gpu_name,
+        "comfy_media_capable": env["comfy_media_capable"],
+        "waiting_reason": None if fits else "insufficient_resources",
+        "capacity_deficit": None if fits else {"required": env, "deficit": deficit, "unit": "MiB|GiB"},
+    }
+
+
+def verify_colab_wheel_installation(
+    *,
+    require_regular_wheel: bool = True,
+    dependency_pins: Mapping[str, str] | None = None,
+    required_modules: frozenset[str] = REQUIRED_COLAB_WHEEL_MODULES,
+    dist_finder: Callable[[str], Any] | None = None,
+    modules_map: Mapping[str, Any] | None = None,
+    sys_path: Sequence[str] | None = None,
+    expected_pins: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Verify isolated uv/venv regular-wheel installation via RECORD SHA-256s.
+
+    Deliberately permits virtualenvs (`sys.prefix != sys.base_prefix`), unlike
+    Windows `desktop/installation.py`, while strictly refusing editable checkouts,
+    checkout-injected `sys.path`/`sys.modules` shadows, RECORD hash mismatches,
+    and mismatched dependency versions (`aiohttp==3.14.5`, `psutil==7.2.2`).
+    """
+    finder = dist_finder or metadata.distribution
+    try:
+        dist = finder("adaptive-inference")
+    except metadata.PackageNotFoundError as exc:
+        raise WheelVerificationError("adaptive-inference distribution is not installed") from exc
+
+    direct_raw = dist.read_text("direct_url.json") if hasattr(dist, "read_text") else None
+    direct_info: dict[str, Any] | None = None
+    if direct_raw:
+        try:
+            direct_info = json.loads(direct_raw)
+        except ValueError as exc:
+            raise WheelVerificationError("Malformed direct_url.json in adaptive-inference") from exc
+        if require_regular_wheel and (direct_info.get("dir_info") or {}).get("editable") is True:
+            raise WheelVerificationError(
+                "Colab runtime requires a built regular wheel in an isolated uv/venv, not an editable checkout"
+            )
+
+    files = list(getattr(dist, "files", None) or ())
+    if not files:
+        raise WheelVerificationError("adaptive-inference distribution lacks wheel RECORD entries")
+
+    pkg_root = Path(dist.locate_file("adaptive_inference")).resolve(strict=True)
+    if not pkg_root.is_dir():
+        raise WheelVerificationError(f"Installed package root missing: {pkg_root}")
+
+    pins: dict[str, str] = {}
+    for item in files:
+        rel_posix = item.as_posix() if hasattr(item, "as_posix") else str(item)
+        if not rel_posix.startswith("adaptive_inference/") or not rel_posix.endswith(".py"):
+            continue
+        relative = rel_posix.removeprefix("adaptive_inference/")
+        located = Path(dist.locate_file(item)).resolve(strict=True)
+        expected_path = (pkg_root / relative).resolve()
+        if located != expected_path or not located.is_relative_to(pkg_root):
+            raise WheelVerificationError(f"Installed package file redirected outside site-packages: {relative}")
+
+        digest = _sha256_file(located)
+        encoded = base64.urlsafe_b64encode(bytes.fromhex(digest)).rstrip(b"=").decode("ascii")
+        item_hash = getattr(item, "hash", None)
+        if item_hash is None or getattr(item_hash, "mode", None) != "sha256" or getattr(item_hash, "value", None) != encoded:
+            raise WheelVerificationError(f"Installed package differs from wheel RECORD: {relative}")
+        if relative in pins:
+            raise WheelVerificationError(f"Duplicate wheel RECORD entry: {relative}")
+        pins[relative] = digest
+
+    missing_modules = sorted(required_modules - pins.keys())
+    if missing_modules:
+        raise WheelVerificationError(
+            f"Installed wheel misses required Colab modules: {missing_modules}"
+        )
+
+    # Reject checkout-injected sys.path directories containing src/adaptive_inference or adaptive_inference/
+    search_paths = sys.path if sys_path is None else sys_path
+    site_packages_root = pkg_root.parent
+    if require_regular_wheel:
+        for raw_entry in search_paths:
+            if not isinstance(raw_entry, str) or not raw_entry:
+                continue
+            entry_path = Path(raw_entry).resolve() if Path(raw_entry).exists() else None
+            if entry_path is None or entry_path == site_packages_root:
+                continue
+            candidate_pkg = entry_path / "adaptive_inference"
+            if candidate_pkg.is_dir() and candidate_pkg.resolve() != pkg_root:
+                raise WheelVerificationError(
+                    f"Checkout/injected path {entry_path} shadows regular wheel package at {pkg_root}"
+                )
+
+    # Reject pre-imported adaptive_inference modules coming from outside the verified wheel RECORD
+    loaded = sys.modules if modules_map is None else modules_map
+    for mod_name, mod_obj in tuple(loaded.items()):
+        if mod_name == "adaptive_inference" or mod_name.startswith("adaptive_inference."):
+            mod_file = getattr(mod_obj, "__file__", None)
+            relative = mod_name.removeprefix("adaptive_inference").lstrip(".").replace(".", "/")
+            candidates = ("__init__.py",) if not relative else (f"{relative}.py", f"{relative}/__init__.py")
+            recorded_paths = {pkg_root / c for c in candidates if c in pins}
+            if mod_file is None:
+                raise WheelVerificationError(f"Loaded module {mod_name!r} has no __file__")
+            resolved_mod = Path(mod_file).resolve(strict=True)
+            if resolved_mod not in recorded_paths:
+                raise WheelVerificationError(
+                    f"Mixed or checkout-shadowed module identity for {mod_name!r}: {resolved_mod}"
+                )
+
+    # Verify dependency pins (aiohttp==3.14.5, psutil==7.2.2)
+    dep_targets = dict(REQUIRED_DEPENDENCY_PINS if dependency_pins is None else dependency_pins)
+    verified_deps: dict[str, str] = {}
+    for dep_name, expected_ver in dep_targets.items():
+        try:
+            dep_dist = finder(dep_name)
+        except metadata.PackageNotFoundError as exc:
+            raise WheelVerificationError(f"Required dependency {dep_name!r} is missing") from exc
+        actual_ver = str(getattr(dep_dist, "version", "") or "")
+        if actual_ver != expected_ver:
+            raise WheelVerificationError(
+                f"Dependency {dep_name!r} version mismatch: expected {expected_ver!r}, got {actual_ver!r}"
+            )
+        verified_deps[dep_name] = actual_ver
+
+    if expected_pins is not None and pins != dict(expected_pins):
+        raise WheelVerificationError("Installed wheel file hashes differ from expected pins")
+
+    return {
+        "package": "adaptive-inference",
+        "version": str(getattr(dist, "version", "")),
+        "regular_wheel": not ((direct_info or {}).get("dir_info") or {}).get("editable", False),
+        "virtualenv_active": sys.prefix != sys.base_prefix,
+        "package_root": str(pkg_root),
+        "files": pins,
+        "dependencies": verified_deps,
+    }
+
+
+def verify_colab_environment(
+    profile: ColabProfile,
+    *,
+    required_tools: Sequence[str] = (),
+    dist_finder: Callable[[str], Any] | None = None,
+    modules_map: Mapping[str, Any] | None = None,
+    sys_path: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Run full Colab profile + wheel RECORD + dependency pin + tool SHA-256 verification."""
+    profile.validate()
+    wheel_info = verify_colab_wheel_installation(
+        require_regular_wheel=profile.require_regular_wheel,
+        dependency_pins=profile.dependency_pins,
+        dist_finder=dist_finder,
+        modules_map=modules_map,
+        sys_path=sys_path,
+    )
+    tool_paths = verify_tool_pins(profile, required_tools=required_tools)
+    return {
+        "schema": COLAB_PROFILE_SCHEMA,
+        "runtime_tier": profile.runtime_tier,
+        "wheel": wheel_info,
+        "tools": tool_paths,
+    }
+
+
+__all__ = [
+    "COLAB_PROFILE_SCHEMA",
+    "COMFYUI_TARGET_VERSION",
+    "ColabProfile",
+    "ColabProfileError",
+    "HERMES_TARGET_VERSION",
+    "IQ3S_CHECKPOINT_REPO",
+    "IQ3S_QUANTIZATION",
+    "L4_PRESET_ENVELOPE",
+    "REQUIRED_COLAB_WHEEL_MODULES",
+    "REQUIRED_DEPENDENCY_PINS",
+    "REQUIRED_MAX_CONTEXT",
+    "REQUIRED_MAX_TOKENS",
+    "REQUIRED_PLE_IO",
+    "REQUIRED_REASONING_BUDGET_TOKENS",
+    "REQUIRED_REASONING_EFFORT",
+    "STRATA_TARGET_VERSION",
+    "T4_PRESET_ENVELOPE",
+    "ToolBinaryPin",
+    "WheelVerificationError",
+    "validate_hardware_envelope",
+    "verify_colab_environment",
+    "verify_colab_wheel_installation",
+    "verify_tool_pins",
+]

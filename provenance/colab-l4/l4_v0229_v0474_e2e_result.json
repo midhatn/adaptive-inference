@@ -1,0 +1,219 @@
+{
+  "schema": "adaptive.colab.l4-v0229-v0474-e2e.v1",
+  "strata_control_version": "0.1.77",
+  "strata_control_commit": "c6957016d3345de2c4e1c8121cbf5f11dc6e0250",
+  "strata_engine_version": "0.1.73",
+  "comfyui_version": "v0.47.4",
+  "comfyui_commit": "d7ccaa84794dd08136aaa27cb9ca005f64444fa9",
+  "host_boot": {
+    "source": "linux-proc-boot_id-btime.v1",
+    "boot_id": "58860e55-7fcd-4962-96ff-755b7e8379e3",
+    "btime": 1796698209,
+    "hostname": "d06463b51f8d",
+    "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+    "cgroup": "/../../jupyter-children"
+  },
+  "phase1_iq3_s_live": {
+    "owner_id": "strata-b1610ebc1a54455da2bc628ace15d3e8",
+    "load_s": 89.42,
+    "available_ram_gib": 43.729,
+    "vram_used_mib": 21044.875,
+    "vram_free_mib": 1989.125
+  },
+  "phase1b_tier1_vram": {
+    "shrink_free_mib": 2171.125,
+    "restore_free_mib": 1989.125
+  },
+  "phase2_tier2_parked": {
+    "grant_token": "eba626b775134b1eb4dd752b36ee08b8",
+    "park_elapsed_s": 24.24,
+    "available_ram_gib": 51.123,
+    "vram_free_mib": 22563.125
+  },
+  "phase3_turbo_q8_0": {
+    "prompt_id": "97ac4a9d-aa1b-4889-83f1-e863dbb22e0c",
+    "elapsed_s": 111.31,
+    "min_available_ram_gib": 34.598,
+    "peak_vram_used_mib": 21848.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "97ac4a9d-aa1b-4889-83f1-e863dbb22e0c",
+            "timestamp": 1796716577816
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "97ac4a9d-aa1b-4889-83f1-e863dbb22e0c",
+            "timestamp": 1796716577816
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "97ac4a9d-aa1b-4889-83f1-e863dbb22e0c",
+            "timestamp": 1796716687863
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "10": {
+        "images": [
+          {
+            "filename": "turbo_q8_v0474_00001_.png",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "image",
+              "width": 1024,
+              "height": 576
+            }
+          }
+        ]
+      }
+    }
+  },
+  "phase4_minimax_20step_141f": {
+    "prompt_id": "52fc5bad-5e9b-4acd-a146-5eee30dfa338",
+    "elapsed_s": 1164.46,
+    "min_available_ram_gib": 1.218,
+    "peak_vram_used_mib": 22750.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "52fc5bad-5e9b-4acd-a146-5eee30dfa338",
+            "timestamp": 1796716689473
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "52fc5bad-5e9b-4acd-a146-5eee30dfa338",
+            "timestamp": 1796716689475
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "52fc5bad-5e9b-4acd-a146-5eee30dfa338",
+            "timestamp": 1796717849484
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "13": {
+        "images": [
+          {
+            "filename": "minimax_h3_v0474_20step_141f_00001_.mp4",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "video",
+              "width": 960,
+              "height": 544,
+              "duration": 5.875,
+              "fps": 24.0,
+              "frame_count": 141
+            }
+          }
+        ],
+        "animated": [
+          true
+        ]
+      }
+    }
+  },
+  "phase5_comfy_stopped": {
+    "vram_used_mib": 470.875,
+    "vram_free_mib": 22563.125
+  },
+  "phase6_iq3_s_restored": {
+    "state": "ready",
+    "restore_elapsed_s": 174.8,
+    "new_owner_id": "strata-6414b86526ef4ec5bd772d6da36d3640",
+    "distinct_owner": true
+  },
+  "phase7_vision_review": {
+    "status": 200,
+    "elapsed_s": 304.03,
+    "content": "**Presence of both cars:** Yes. Both the red and blue formula cars appear in all three frames, maintaining their left/right (red) and right/left (blue) pairing in the front views and stacking red\u2011behind/blue\u2011ahead in the side view.\n\n**Identity preservation:** Generally good. The red car keeps its red livery, white nose emblem, and red rear wing; the blue car keeps its blue livery and white\u2011with\u2011red nose emblem. Driver helmets remain visible. However, identity drifts in the side view (3rd): the blue car's rear wing gains a black/white checkered texture absent from the reference, and the red car's rear wing/cockpit region becomes a muddled black\u2011and\u2011white patch, breaking the clean solid\u2011wing look.\n\n**Artifacting:** Mild in the 2nd frame (slightly smeared wheels/curbing). More noticeable in the 3rd frame: the red car's bodywork and rear wing show warped, checkered\u2011like artifacts and a distorted cockpit, and the wheels lose their clean rim detail. The reference is clean; the generated side view introduces texture corruption.\n\n**Motion consistency:** Plausible. The progression from a static front view (ref) to an angled front view (2nd) to a side profile (3rd) reads as a continuous pan/track\u2011side camera move, with the cars' relative spacing roughly preserved. The side view's slight overlap and warped",
+    "usage": {
+      "prompt_tokens": 981,
+      "completion_tokens": 640,
+      "total_tokens": 1621,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 337
+      }
+    }
+  },
+  "phase8_clean_close": {
+    "vram_used_mib": 470.875,
+    "vram_free_mib": 22563.125,
+    "snapshot_generation": "snap-01796718334904468309-791fcb8efeb2"
+  },
+  "step4_verification": {
+    "mp4_validation": {
+      "passed": true,
+      "errors": [],
+      "tolerances": {
+        "expected_width": 960,
+        "expected_height": 544,
+        "expected_frames": 141,
+        "expected_fps": 24.0,
+        "max_stream_start_delta_s": 0.1,
+        "max_stream_duration_delta_s": 0.25,
+        "max_av_onset_delta_s": 0.35,
+        "min_audio_rms_dbfs": -55.0
+      },
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -14.003422089315688,
+          "peak_dbfs": -7.0421925868293265
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "audio_review_preflight": {
+      "schema": "adaptive.audio-review-preflight.v1",
+      "method": null,
+      "method_supported": false,
+      "available": false,
+      "executed": false,
+      "technical_audio_checks": "complete",
+      "semantic_audio_acceptance": "incomplete",
+      "semantic_audio_passed": null,
+      "reason": "no_supported_listening_method_declared",
+      "vision_cannot_substitute_for_audio": true
+    }
+  }
+}

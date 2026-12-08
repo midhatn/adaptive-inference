@@ -1,0 +1,91 @@
+{
+  "schema": "adaptive.colab-linux-runtime.hosted-ci-failure.v1",
+  "recorded_date": "2026-12-08",
+  "branch": "feat/colab-t4-l4-always-on",
+  "source_commit": "70f4ae658081eb079d3f0a135f2c4bb31a6c5658",
+  "original_run": {
+    "id": 48032469586,
+    "attempt": 1,
+    "event": "push",
+    "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586",
+    "status": "completed",
+    "conclusion": "failure"
+  },
+  "all_original_jobs_passed": false,
+  "original_runs_not_rerun": true,
+  "jobs": [
+    {
+      "name": "offline-source",
+      "job_id": 147360723180,
+      "conclusion": "success",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T09:44:51Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723180"
+    },
+    {
+      "name": "portable (ubuntu-latest, 3.11)",
+      "job_id": 147360723169,
+      "conclusion": "success",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T10:05:45Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723169"
+    },
+    {
+      "name": "portable (ubuntu-latest, 3.12)",
+      "job_id": 147360723139,
+      "conclusion": "success",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T10:07:49Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723139"
+    },
+    {
+      "name": "portable (windows-latest, 3.12)",
+      "job_id": 147360723205,
+      "conclusion": "success",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T10:12:00Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723205"
+    },
+    {
+      "name": "portable (windows-latest, 3.11)",
+      "job_id": 147360723161,
+      "conclusion": "cancelled",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T10:14:28Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723161",
+      "cause": "Exceeded configured 30-minute whole-job timeout during python -m build after core tests (09:44:57Z..10:13:21Z), provenance tests, windows_handoff suites, sanitizer, reference/transport verification, integration verify-only, demo, and profiles all succeeded; check_distribution.py did not run and remains unqualified on this run."
+    },
+    {
+      "name": "portable (macos-latest, 3.11)",
+      "job_id": 147360723053,
+      "conclusion": "failure",
+      "started_at": "2026-12-08T09:44:24Z",
+      "completed_at": "2026-12-08T09:45:51Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360723053",
+      "failing_test": "tests/test_colab_cli.py:498 test_sync_state_and_verify_profile_and_token_leak_protection",
+      "cause": "detect_mount_for_path lacked a darwin default-/proc/mounts fallback (os.name == 'posix' without /proc/mounts), raising NonLocalStorageError ('/proc/mounts unavailable') on persist_dir."
+    },
+    {
+      "name": "portable (macos-latest, 3.12)",
+      "job_id": 147360722589,
+      "conclusion": "failure",
+      "started_at": "2026-12-08T09:44:23Z",
+      "completed_at": "2026-12-08T09:45:46Z",
+      "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48032469586/job/147360722589",
+      "failing_test": "tests/test_colab_cli.py:498 test_sync_state_and_verify_profile_and_token_leak_protection",
+      "cause": "detect_mount_for_path lacked a darwin default-/proc/mounts fallback (os.name == 'posix' without /proc/mounts), raising NonLocalStorageError ('/proc/mounts unavailable') on persist_dir."
+    }
+  ],
+  "successor_correction": {
+    "boot_state": "Added darwin-local fallback ONLY when proc_mounts_path equals default /proc/mounts on sys.platform == 'darwin'; enforced strict fail-closed on explicit nonexistent custom proc_mounts_path across all OSes and on missing /proc/mounts on Linux; restricted Path.resolve() inside _normalize_mount_candidate to sys.platform.startswith('linux') so macOS does not rewrite synthetic /tmp fixtures to /private/tmp.",
+    "ci_workflow": "Raised portable job timeout-minutes from 30 to 45 in .github/workflows/ci.yml (offline-source kept at 15); all commands, assertions, and runtime/task budgets remain unchanged.",
+    "predecessor_boot_state_sha256": "99427cca5b135f5710d3a7870840e4327cac47501b06965cd88e72d388f65fdb",
+    "successor_boot_state_sha256": "e15bdf1e8f6660c2c74de180238fe9371c17d1057580b92eb56bdfd49d125ba2",
+    "successor_boot_state_ast_sha256": "f0e8f83726d0325754d6b2da22182d9204d8b7e33ecb2a41c5832f98f42d2113"
+  },
+  "limits": [
+    "Original run 48032469586 remains closed and nonpassing; it is not relabeled.",
+    "No new live Colab GPU run was executed for this cross-platform CI correction.",
+    "A successor commit requires its own fresh push and pull_request hosted CI outcomes."
+  ]
+}

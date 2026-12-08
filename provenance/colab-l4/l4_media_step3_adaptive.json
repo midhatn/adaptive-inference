@@ -1,0 +1,237 @@
+{
+  "schema": "adaptive.colab.l4-media-step3-adaptive.v1",
+  "host_boot": {
+    "source": "linux-proc-boot_id-btime.v1",
+    "boot_id": "58860e55-7fcd-4962-96ff-755b7e8379e3",
+    "btime": 1796698209,
+    "hostname": "d06463b51f8d",
+    "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+    "cgroup": "/../../jupyter-children"
+  },
+  "phase1_iq3_s_live": {
+    "owner_id": "strata-4d08b955b58d4c75afa18479aa956bae",
+    "load_s": 50.91,
+    "available_ram_gib": 43.228,
+    "vram_used_mib": 21044.875,
+    "vram_free_mib": 1989.125
+  },
+  "phase2_tier2_parked_for_media": {
+    "grant_token": "691d0608045a402bb4ddc3ae8a16336a",
+    "controller_state": "parked",
+    "park_elapsed_s": 13.58,
+    "available_ram_gib": 50.625,
+    "vram_used_mib": 470.875,
+    "vram_free_mib": 22563.125
+  },
+  "phase3_turbo_image": {
+    "prompt_id": "f27b8532-848f-4a66-8baa-58c6c9c52f5c",
+    "elapsed_s": 100.75,
+    "min_available_ram_gib": 34.069,
+    "peak_vram_used_mib": 21848.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "f27b8532-848f-4a66-8baa-58c6c9c52f5c",
+            "timestamp": 1796713850834
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "f27b8532-848f-4a66-8baa-58c6c9c52f5c",
+            "timestamp": 1796713850834
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "f27b8532-848f-4a66-8baa-58c6c9c52f5c",
+            "timestamp": 1796713950442
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "10": {
+        "images": [
+          {
+            "filename": "turbo_q8_step3_00001_.png",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "image",
+              "width": 1024,
+              "height": 576
+            }
+          }
+        ]
+      }
+    }
+  },
+  "phase4_minimax_video": {
+    "prompt_id": "2e2f3cda-6b4e-49fc-91b7-c788d047a088",
+    "elapsed_s": 602.54,
+    "min_available_ram_gib": 1.358,
+    "peak_vram_used_mib": 22768.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "2e2f3cda-6b4e-49fc-91b7-c788d047a088",
+            "timestamp": 1796713951929
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "2e2f3cda-6b4e-49fc-91b7-c788d047a088",
+            "timestamp": 1796713951931
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "2e2f3cda-6b4e-49fc-91b7-c788d047a088",
+            "timestamp": 1796714550506
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "13": {
+        "images": [
+          {
+            "filename": "minimax_h3_step3_141f_00001_.mp4",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "video",
+              "width": 960,
+              "height": 544,
+              "duration": 5.875,
+              "fps": 24.0,
+              "frame_count": 141
+            }
+          }
+        ],
+        "animated": [
+          true
+        ]
+      }
+    }
+  },
+  "phase5_comfy_stopped": {
+    "vram_used_mib": 470.875,
+    "vram_free_mib": 22563.125
+  },
+  "phase6_iq3_s_restored": {
+    "state": "ready",
+    "restore_elapsed_s": 232.89,
+    "new_owner_id": "strata-438ec85a136c461f8bc499527e86ad3e",
+    "distinct_owner": true
+  },
+  "phase7_vision_review": {
+    "status": 502,
+    "elapsed_s": 195.23,
+    "content": "",
+    "usage": null
+  },
+  "phase8_clean_close": {
+    "vram_used_mib": 470.875,
+    "vram_free_mib": 22563.125,
+    "snapshot_generation": "snap-01796714985436386970-29d028efe022"
+  },
+  "step4_verification": {
+    "step2_mp4_validation": {
+      "passed": true,
+      "errors": [],
+      "tolerances": {
+        "expected_width": 960,
+        "expected_height": 544,
+        "expected_frames": 141,
+        "expected_fps": 24.0,
+        "max_stream_start_delta_s": 0.1,
+        "max_stream_duration_delta_s": 0.25,
+        "max_av_onset_delta_s": 0.35,
+        "min_audio_rms_dbfs": -55.0
+      },
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -14.129768548571647,
+          "peak_dbfs": -0.5968412872742376
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "step3_mp4_validation": {
+      "passed": true,
+      "errors": [],
+      "tolerances": {
+        "expected_width": 960,
+        "expected_height": 544,
+        "expected_frames": 141,
+        "expected_fps": 24.0,
+        "max_stream_start_delta_s": 0.1,
+        "max_stream_duration_delta_s": 0.25,
+        "max_av_onset_delta_s": 0.35,
+        "min_audio_rms_dbfs": -55.0
+      },
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -15.79336868433154,
+          "peak_dbfs": -3.401524088012591
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "audio_review_preflight": {
+      "schema": "adaptive.audio-review-preflight.v1",
+      "method": null,
+      "method_supported": false,
+      "available": false,
+      "executed": false,
+      "technical_audio_checks": "complete",
+      "semantic_audio_acceptance": "incomplete",
+      "semantic_audio_passed": null,
+      "reason": "no_supported_listening_method_declared",
+      "vision_cannot_substitute_for_audio": true
+    }
+  }
+}

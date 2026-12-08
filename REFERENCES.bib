@@ -109,6 +109,14 @@
   note = {Optional agent integration; MIT license. Accessed 2026-10-24}
 }
 
+@misc{hermesV0236,
+  title = {{Hermes Agent v0.23.6}},
+  author = {{Nous Research and Hermes contributors}},
+  year = {2026},
+  url = {https://github.com/NousResearch/hermes-agent/tree/a6d60eda2aa6d0bf59189a79647ca8e35600a141},
+  note = {MIT license; release v0.23.6 (commit a6d60eda2aa6d0bf59189a79647ca8e35600a141) pinned and verified on Colab T4 and L4 via SessionDB, ctx.register\_tool, and sequential advanced-delegation without copying Hermes runtime code. Accessed 2026-12-08}
+}
+
 @misc{medkinglivecache,
   title = {{Opt-in live cache resizing and desktop resource presets}},
   author = {{medking82 and Strata contributors}},
@@ -1153,4 +1161,92 @@
   year = {2026},
   url = {https://www.anthropic.com/engineering/harness-design-long-running-apps},
   note = {Reviewed 2026-11-09. Structured handoffs and separation of implementation from evaluation inform the evidence-based agent engineering requirement. Independent review still requires actual acceptance evidence; no agent harness code or provider dependency copied}
+}
+
+@misc{strata1493Historical,
+  author = {{medking82 and Strata contributors}},
+  title = {{[Engine] Add opt-in memory relief and supervised tool resource leases}},
+  year = {2026},
+  url = {https://github.com/Niko1221/Strata/pull/1493},
+  note = {MIT; historical upstream draft context only. Not modified or proposed for upstream merge without target-repo validation. Accessed 2026-12-08}
+}
+
+@misc{strataV0228,
+  author = {{Strata contributors}},
+  title = {{Strata v0.2.28}},
+  year = {2026},
+  url = {https://github.com/Niko1221/Strata/releases/tag/v0.2.28},
+  note = {MIT; preferred external inference engine verified live on Colab T4 (--mmap-experts --ple-io direct) and L4 (--resident-experts --vision) without bundling upstream binaries. Accessed 2026-12-08}
+}
+
+@misc{istaQwen38FlashNextIq3s,
+  author = {{ISTA-DASLab}},
+  title = {{Qwen3.8-Flash-Next-GSQ-RCO-GGUF (IQ3\_S)}},
+  year = {2026},
+  url = {https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/main/IQ3_S},
+  note = {Apache-2.0 upstream base model license and quantization card retained at source repository; user-directed target checkpoint verified on Colab T4 and L4. Model weights are not bundled. Accessed 2026-12-08}
+}
+
+@misc{comfyuiV0470,
+  author = {{Comfy-Org and ComfyUI contributors}},
+  title = {{ComfyUI v0.47.0}},
+  year = {2026},
+  url = {https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0},
+  note = {GPL-3.0; external media workflow engine invoked over HTTP on Colab L4 (--cache-none) without bundling or redistributing ComfyUI code. Accessed 2026-12-08}
+}
+
+@misc{comfyuiGguf,
+  author = {{city96 and ComfyUI-GGUF contributors}},
+  title = {{ComfyUI-GGUF}},
+  year = {2026},
+  url = {https://github.com/city96/ComfyUI-GGUF/tree/6ea2651},
+  note = {Apache-2.0; external ComfyUI custom node inspected at commit 6ea2651. Used for Turbo Q8\_0 loading on Colab L4; lacked minimax GGUF architecture support during evaluation, motivating Comfy-Org/MiniMax-H3 8-bit safetensors fallback. Not bundled. Accessed 2026-12-08}
+}
+
+@misc{unslothQwenImage21TurboGguf,
+  author = {{Unsloth AI}},
+  title = {{Qwen-Image-2.1-Turbo-GGUF}},
+  year = {2026},
+  url = {https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF},
+  note = {Apache-2.0; Q8\_0 reference image generation weights paired with Comfy-Org/Qwen-Image-2.1 BF16 VAE (https://huggingface.co/Comfy-Org/Qwen-Image-2.1, Apache-2.0) on Colab L4. Weights are externally acquired and not bundled. Accessed 2026-12-08}
+}
+
+@misc{comfyOrgMiniMaxH3,
+  author = {{Comfy-Org and MiniMax contributors}},
+  title = {{MiniMax-H3 Repackaged Weights}},
+  year = {2026},
+  url = {https://huggingface.co/Comfy-Org/MiniMax-H3},
+  note = {Upstream MiniMax Model License / repository terms retained at source card; official 8-bit safetensors (minimax\_h3\_ref2va\_pruned\_int8\_convrot.safetensors and qwen3vl\_32b\_minimax\_h3\_int8\_convrot.safetensors) used on Colab L4 after ComfyUI-GGUF minimax architecture incompatibility. Weights are externally acquired and not bundled. Accessed 2026-12-08}
+}
+
+@misc{strataV0229,
+  author = {{Strata contributors}},
+  title = {{Strata v0.2.29}},
+  year = {2026},
+  url = {https://github.com/Niko1221/Strata/releases/tag/v0.2.29},
+  note = {MIT; user-approved upgraded external inference engine (HEAD 3f72fa282604, strata-control 0.1.77 commit c6957016d3345de2c4e1c8121cbf5f11dc6e0250, strata-engine 0.1.73 from v0.2.29 strata-feed.json, published 2026-12-08T06:29:11Z) verified live on Colab T4 (--mmap-experts) and L4 (--resident-experts --vision) without bundling upstream binaries. Accessed 2026-12-08}
+}
+
+@misc{comfyuiV0474,
+  author = {{Comfy-Org and ComfyUI contributors}},
+  title = {{ComfyUI v0.47.4}},
+  year = {2026},
+  url = {https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.4},
+  note = {GPL-3.0; user-approved upgraded external media workflow engine (commit d7ccaa84794dd08136aaa27cb9ca005f64444fa9, 2026-12-08T06:33:09Z) verified live on Colab L4 (--cache-none, full 20-step MiniMax-H3 141f) without bundling or redistributing ComfyUI code. Accessed 2026-12-08}
+}
+
+@misc{istaQwen435bA3bFreshness,
+  author = {{ISTA-DASLab}},
+  title = {{Qwen4-35B-A3B-GSQ-RCO-GGUF (Freshness Audit Reference Only)}},
+  year = {2026},
+  url = {https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF},
+  note = {Revision 44ffdcf79f095f919c39039aec829d7591813fe9 (lastModified 2026-12-07T16:57:45Z); logged during the 2026-12-08 Software Freshness Audit and explicitly rejected by the user for model switching (zero download or execution; verified baseline remains ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF IQ3\_S). Accessed 2026-12-08}
+}
+
+@misc{comfyuiGgufMinimaxIssue471,
+  author = {{ComfyUI-GGUF contributors}},
+  title = {{Issue \#471 and open PRs \#473, \#476, \#480, \#481, \#492, \#493: MiniMax-H3 GGUF support}},
+  year = {2026},
+  url = {https://github.com/city96/ComfyUI-GGUF/issues/471},
+  note = {Apache-2.0 repository (city96/ComfyUI-GGUF HEAD 6ea2651e7df6, 2026-01-12); unmerged PRs tracked alongside fork molbal/ComfyUI-GGUF (https://github.com/molbal/ComfyUI-GGUF, Apache-2.0, commit 35da9968d8ee, 2026-11-26) for future Q4\_K\_M text encoder qualification on Colab L4. Not executed or bundled. Accessed 2026-12-08}
 }
