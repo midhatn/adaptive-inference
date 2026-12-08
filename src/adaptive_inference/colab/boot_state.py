@@ -28,6 +28,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import sys
 import time
 from typing import Any, Callable
 import uuid
@@ -79,7 +80,9 @@ _LOCAL_POSIX_FSTYPES = {
     "jfs",
     "reiserfs",
     "ntfs-local",
+    "darwin-local",
 }
+_DEFAULT_PROC_MOUNTS = Path("/proc/mounts")
 _EPHEMERAL_FSTYPES = {"tmpfs", "ramfs"}
 
 
@@ -413,7 +416,7 @@ def _normalize_mount_candidate(path: Path | str) -> tuple[Path, str]:
     )
     if is_posix_rooted:
         posix_raw = raw_input.replace("\\", "/") if os.name == "nt" else raw_input
-        if os.name != "nt":
+        if sys.platform.startswith("linux"):
             try:
                 normed = Path(posix_raw).resolve().as_posix()
             except (OSError, RuntimeError) as exc:
@@ -481,7 +484,8 @@ def detect_mount_for_path(
             persistence=persistence,
         )
 
-    if os.name == "nt":
+    default_mounts = mounts_file == _DEFAULT_PROC_MOUNTS
+    if default_mounts and sys.platform == "win32":
         resolved = target.resolve()
         return MountInfo(
             mount_point=resolved.anchor or str(resolved),
@@ -491,6 +495,22 @@ def detect_mount_for_path(
             is_fuse=False,
             is_local_posix=True,
             persistence="ephemeral" if "temp" in str(resolved).lower() else "persistent",
+        )
+
+    if default_mounts and sys.platform == "darwin":
+        resolved = target.resolve()
+        resolved_str = resolved.as_posix()
+        is_ephemeral = resolved_str in ("/tmp", "/private/tmp") or resolved_str.startswith(
+            ("/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/")
+        )
+        return MountInfo(
+            mount_point="/",
+            fstype="darwin-local",
+            source="local",
+            options=(),
+            is_fuse=False,
+            is_local_posix=True,
+            persistence="ephemeral" if is_ephemeral else "persistent",
         )
 
     raise NonLocalStorageError(f"Unable to verify mount type for {path!s}: {mounts_file} unavailable")

@@ -134,6 +134,17 @@ validation). All 11 `v0.2.28`/`v0.47.0` receipts remain preserved alongside the
   was logged as an optional newer candidate and explicitly rejected by the user
   (zero switch/download; verified baseline remains
   `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` `IQ3_S`).
+- **Hosted CI preservation (`70f4ae6`, run `48032469586`):** Original push
+  [CI run 48032469586](https://github.com/midhatn/adaptive-inference/actions/runs/48032469586)
+  passed `offline-source`, `ubuntu-latest` (`3.11`/`3.12`), and `windows-latest`
+  (`3.12`), failed both `macos-latest` jobs (`test_colab_cli.py:498`, missing
+  `/proc/mounts` fallback), and cancelled `windows-latest` (`3.11`) at the
+  30-minute whole-job limit mid-`python -m build` after all test/verification
+  steps passed. Retained unchanged in
+  [`hosted-ci-48032469586.json`](provenance/colab-linux-runtime/hosted-ci-48032469586.json);
+  corrected in successor commit with `darwin-local` default-`/proc/mounts`
+  handling (Linux and explicit missing `proc_mounts_path` stay strictly
+  fail-closed) and `.github/workflows/ci.yml` `portable` `timeout-minutes: 45`.
 
 **Integrated development source — 9 November 2026:** PRs #34–#39 merged in
 dependency order into `main` at `f362ed0ed8c0f9f6552bd71c9c3ba9e8a847aa3a`.

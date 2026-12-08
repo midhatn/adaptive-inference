@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 
 from adaptive_inference.colab.boot_state import (
     LINUX_BOOT_SOURCE,
@@ -276,6 +277,62 @@ class FuseGuardAndSnapshotTests(unittest.TestCase):
             restore_state_snapshot(persist_dir, target_dir)
             with closing(sqlite3.connect(target_dir / "task.sqlite3")) as conn:
                 self.assertEqual(conn.execute("PRAGMA quick_check").fetchone()[0], "ok")
+
+    def test_mount_detection_portable_darwin_fallback_and_strict_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing-proc-mounts"
+            mounts = Path(tmp) / "mounts"
+            mounts.write_text(_SAMPLE_MOUNTS, encoding="utf-8")
+
+            # Explicit nonexistent custom proc_mounts_path must fail closed on every OS.
+            tmp_path = Path(tmp)
+            for fake_platform in ("linux", "darwin", "win32"):
+                with (
+                    self.subTest(custom_missing=fake_platform),
+                    mock.patch("adaptive_inference.colab.boot_state.sys.platform", fake_platform),
+                    self.assertRaises(NonLocalStorageError),
+                ):
+                    detect_mount_for_path(tmp_path, proc_mounts_path=missing)
+
+            # Linux with missing default /proc/mounts must strictly fail closed.
+            with (
+                mock.patch("adaptive_inference.colab.boot_state.sys.platform", "linux"),
+                mock.patch.object(Path, "is_file", return_value=False),
+                self.assertRaises(NonLocalStorageError),
+            ):
+                detect_mount_for_path("/content/adaptive_state")
+
+            # macOS (darwin) with missing default /proc/mounts falls back cleanly.
+            fake_ephemeral = Path("/private/var/folders/q2/abc/T/persist_dir")
+            with (
+                mock.patch("adaptive_inference.colab.boot_state.sys.platform", "darwin"),
+                mock.patch.object(Path, "is_file", return_value=False),
+                mock.patch.object(Path, "resolve", return_value=fake_ephemeral),
+            ):
+                info = detect_mount_for_path(fake_ephemeral)
+                self.assertEqual(info.fstype, "darwin-local")
+                self.assertFalse(info.is_fuse)
+                self.assertTrue(info.is_local_posix)
+                self.assertEqual(info.persistence, "ephemeral")
+
+            # macOS persistent path (outside /tmp and /var/folders) classifies as persistent.
+            fake_persist = Path("/Users/runner/adaptive_persist")
+            with (
+                mock.patch("adaptive_inference.colab.boot_state.sys.platform", "darwin"),
+                mock.patch.object(Path, "is_file", return_value=False),
+                mock.patch.object(Path, "resolve", return_value=fake_persist),
+            ):
+                pinfo = detect_mount_for_path(fake_persist)
+                self.assertEqual(pinfo.fstype, "darwin-local")
+                self.assertEqual(pinfo.persistence, "persistent")
+
+            # macOS synthetic Linux /proc/mounts matches /tmp without host symlink rewrite.
+            with mock.patch("adaptive_inference.colab.boot_state.sys.platform", "darwin"):
+                tmp_info = classify_persist_dir("/tmp/adaptive_persist", proc_mounts_path=mounts)
+                self.assertEqual(tmp_info["fstype"], "tmpfs")
+                self.assertEqual(tmp_info["persistence"], "ephemeral")
+                with self.assertRaises(NonLocalStorageError):
+                    assert_local_posix_storage("/content/local/../drive/MyDrive/db", proc_mounts_path=mounts)
 
 
 if __name__ == "__main__":

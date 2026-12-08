@@ -52,6 +52,18 @@ completed the video work but missed its planned foreground action. Both results
 are retained. This silent calibration clip does not qualify H3 generation,
 audio/video quality, sustained desktop performance or all M4 recovery cases.
 
+**Colab T4 & L4 Linux development:** a standalone, headless Linux/Colab runtime
+(`src/adaptive_inference/colab/`, `adaptive-inference colab ...`, and
+[Colab runners](examples/colab/README.md)) adds `pidfd`/PGID ownership, Linux
+NVML telemetry, `CLOCK_BOOTTIME` + `boot_id` durability with FUSE-safe atomic
+SQLite snapshots, `Strata v0.2.29` elastic VRAM + Tier-2 park/restore for
+`IQ3_S`, `Hermes v0.23.6` persistence, and `ComfyUI v0.47.4` capacity/media
+validation. Hardware-partitioned live Colab T4 and L4 receipts (`v0.2.28`/`v0.47.0`
+and `v0.2.29`/`v0.47.4`) plus retained material limitations (e.g., official 8-bit
+`safetensors` for MiniMax-H3, L4 1.2 GiB min free RAM, frame-140 visual drift,
+and incomplete semantic audio acceptance) are documented in the
+[evidence ledger](docs/evidence.md#google-colab-t4-and-l4-verification--8-december-2026).
+
 **Continuing this project with an AI or a team?** Start with
 [AGENTS.md](AGENTS.md), the dated [continuation handoff](HANDOFF.md), and the
 [multi-agent workflow](docs/multi-agent-collaboration.md). They preserve the goal,

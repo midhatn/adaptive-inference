@@ -6,8 +6,8 @@
       "source": "src/adaptive_inference/colab/__init__.py"
     },
     "colab/boot_state.py": {
-      "ast_sha256": "fc43f59aca704c00a1974f10af29a15c6e15a2c033b095308ebe9da976576b30",
-      "sha256": "99427cca5b135f5710d3a7870840e4327cac47501b06965cd88e72d388f65fdb",
+      "ast_sha256": "f0e8f83726d0325754d6b2da22182d9204d8b7e33ecb2a41c5832f98f42d2113",
+      "sha256": "e15bdf1e8f6660c2c74de180238fe9371c17d1057580b92eb56bdfd49d125ba2",
       "source": "src/adaptive_inference/colab/boot_state.py"
     },
     "colab/colab_host.py": {

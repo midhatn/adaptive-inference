@@ -382,14 +382,24 @@ Observed engine and environment findings on live Colab hardware:
   because CUDA UVM reserves large virtual address space (`RLIMIT_AS` would
   otherwise abort NVENC initialization).
 - **`ComfyUI-GGUF` `minimax` arch gap:** `unsloth/MiniMax-H3-GGUF` could not
-  be loaded by `city96/ComfyUI-GGUF` (`6ea2651`, missing `minimax` architecture),
-  so L4 media runs used official [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3)
+  be loaded by `city96/ComfyUI-GGUF` (`6ea2651`, Apache-2.0, last commit `2026-01-12`,
+  missing `minimax` architecture). Upstream GitHub API inspection on `2026-12-08`
+  confirmed open issue [`city96/ComfyUI-GGUF#471`](https://github.com/city96/ComfyUI-GGUF/issues/471)
+  and open unmerged PRs `#473`, `#476`, `#480`, `#481` (`Gingertrout:fix/minimax-h3-gguf-loading`,
+  `700b1f41a809`), `#492` (`variouscafe:qwen3vl-mmproj-support`, `0314c534e503`), and
+  `#493` (`LSDJesus:minimax-h3`, `fe64072d55c3`), plus an active Apache-2.0 fork
+  [`molbal/ComfyUI-GGUF`](https://github.com/molbal/ComfyUI-GGUF) (`35da9968d8ee`,
+  `2026-11-26`, 116 stars) supporting MiniMax-H3 GGUF and ComfyUI Dynamic VRAM.
+  To avoid adopting an unverified third-party fork without its own qualification,
+  L4 media runs used official [`Comfy-Org/MiniMax-H3`](https://huggingface.co/Comfy-Org/MiniMax-H3)
   8-bit `safetensors` (`minimax_h3_ref2va_pruned_int8_convrot.safetensors` +
   `qwen3vl_32b_minimax_h3_int8_convrot.safetensors`) paired with
   [`Comfy-Org/Qwen-Image-2.1`](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)
   BF16 VAE (`qwen_image_2.1_vae_bf16.safetensors`) and
   [`unsloth/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF)
-  (`Q8_0`).
+  (`Q8_0`). Evaluating `molbal/ComfyUI-GGUF` (or merged upstream PRs `#481`/`#492`/`#493`)
+  with the `Q4_K_M` text encoder remains a concrete candidate to reclaim >10 GiB
+  of host RAM headroom on L4 (`25.3 GiB` INT8 text encoder vs `Q4_K_M` GGUF).
 - **L4 memory floor revalidation:** Windows' `2 * bundle_bytes + 7 GiB`
   (`103.3 GiB`) refuses on L4 (`52.96 GiB` RAM, 0 swap). With Strata Tier-2
   parked and `--cache-none`, `MiniMax-H3` 141f succeeded with `1.196–1.473 GiB`
