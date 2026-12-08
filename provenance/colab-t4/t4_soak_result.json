@@ -1,0 +1,33 @@
+{
+  "schema": "adaptive.colab.soak-report.v1",
+  "passed": true,
+  "cycles": 3,
+  "inject_faults": true,
+  "elapsed_s": 0.1726,
+  "final_db_bytes": 20480,
+  "max_db_bytes": 8388608,
+  "restored_generation": "snap-01796715444290684023-aa696da96cf3",
+  "observations": [
+    {
+      "cycle": 0,
+      "db_bytes": 20480,
+      "snapshot_generation": "snap-01796715444201679607-e8172ed77d25",
+      "clock_s": 37518.989777566,
+      "controller_state": "parked"
+    },
+    {
+      "cycle": 1,
+      "db_bytes": 20480,
+      "snapshot_generation": "snap-01796715444245194860-aac0ce547224",
+      "clock_s": 37519.033778328,
+      "controller_state": "parked"
+    },
+    {
+      "cycle": 2,
+      "db_bytes": 20480,
+      "snapshot_generation": "snap-01796715444290684023-aa696da96cf3",
+      "clock_s": 37519.07969497,
+      "controller_state": "parked"
+    }
+  ]
+}

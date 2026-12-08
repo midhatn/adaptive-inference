@@ -1,0 +1,110 @@
+{
+  "schema": "adaptive.colab.l4-media-step2.v1",
+  "total_elapsed_s": 687.58,
+  "turbo_image": {
+    "prompt_id": "93081425-a8e2-4360-b83e-ccfa0f532486",
+    "elapsed_s": 99.86,
+    "min_available_ram_gib": 34.06,
+    "peak_vram_used_mib": 21848.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "93081425-a8e2-4360-b83e-ccfa0f532486",
+            "timestamp": 1796712510774
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "93081425-a8e2-4360-b83e-ccfa0f532486",
+            "timestamp": 1796712510775
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "93081425-a8e2-4360-b83e-ccfa0f532486",
+            "timestamp": 1796712609433
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "10": {
+        "images": [
+          {
+            "filename": "turbo_q8_step2_00001_.png",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "image",
+              "width": 1024,
+              "height": 576
+            }
+          }
+        ]
+      }
+    }
+  },
+  "minimax_h3_video": {
+    "prompt_id": "9f2a4c76-a4f9-4bb0-9bbb-e54a9b137489",
+    "elapsed_s": 587.69,
+    "min_available_ram_gib": 1.196,
+    "peak_vram_used_mib": 22750.88,
+    "status": {
+      "status_str": "success",
+      "completed": true,
+      "messages": [
+        [
+          "execution_start",
+          {
+            "prompt_id": "9f2a4c76-a4f9-4bb0-9bbb-e54a9b137489",
+            "timestamp": 1796712610965
+          }
+        ],
+        [
+          "execution_cached",
+          {
+            "nodes": [],
+            "prompt_id": "9f2a4c76-a4f9-4bb0-9bbb-e54a9b137489",
+            "timestamp": 1796712610967
+          }
+        ],
+        [
+          "execution_success",
+          {
+            "prompt_id": "9f2a4c76-a4f9-4bb0-9bbb-e54a9b137489",
+            "timestamp": 1796713194513
+          }
+        ]
+      ]
+    },
+    "outputs": {
+      "13": {
+        "images": [
+          {
+            "filename": "minimax_h3_step2_141f_00001_.mp4",
+            "subfolder": "",
+            "type": "output",
+            "metadata": {
+              "kind": "video",
+              "width": 960,
+              "height": 544,
+              "duration": 5.875,
+              "fps": 24.0,
+              "frame_count": 141
+            }
+          }
+        ],
+        "animated": [
+          true
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "prompt_id": "c343e262-b627-46dc-9b38-f025283db867",
+  "elapsed_s": 340.02,
+  "min_available_ram_gib": 1.473,
+  "peak_vram_used_mib": 23006.88,
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "c343e262-b627-46dc-9b38-f025283db867",
+          "timestamp": 1796710798368
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [],
+          "prompt_id": "c343e262-b627-46dc-9b38-f025283db867",
+          "timestamp": 1796710798371
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "c343e262-b627-46dc-9b38-f025283db867",
+          "timestamp": 1796711134848
+        }
+      ]
+    ]
+  },
+  "outputs": {
+    "16": {
+      "images": [
+        {
+          "filename": "minimax_h3_q8_ref2va_00001_.mp4",
+          "subfolder": "",
+          "type": "output",
+          "metadata": {
+            "kind": "video",
+            "width": 960,
+            "height": 544,
+            "duration": 5.166666666666667,
+            "fps": 24.0,
+            "frame_count": 124
+          }
+        }
+      ],
+      "animated": [
+        true
+      ]
+    }
+  }
+}

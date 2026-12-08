@@ -5,7 +5,7 @@ Read [AGENTS.md](AGENTS.md) first. The repository, its retained evidence and cur
 Git state are authoritative; no previous conversation or particular AI provider
 is required to understand the intended work.
 
-**Snapshot date: 9 November 2026.** Recheck branch heads, PRs, task ownership and
+**Snapshot date: 8 December 2026 (`feat/colab-t4-l4-always-on`).** Recheck branch heads, PRs, task ownership and
 the actual machine before acting. This file does not reserve hardware or assert
 that a previously recorded process is still running.
 
@@ -46,6 +46,94 @@ do not restart completed milestones from historical instructions.
 | How should multiple contributors share the work? | [Collaboration workflow](docs/multi-agent-collaboration.md), [task template](.github/ISSUE_TEMPLATE/agent_task.md) |
 
 ## Current continuation state
+
+**Colab T4 & L4 always-on verification — 8 December 2026 (`feat/colab-t4-l4-always-on`):**
+The standalone Linux/Colab runtime (`src/adaptive_inference/colab/` and
+`examples/colab/`) completes M1–M6 contract implementation and hardware-partitioned
+live verification against the user-directed checkpoint
+[`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`)](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/main/IQ3_S),
+initially verified on `Niko1221/Strata v0.2.28` + `ComfyUI v0.47.0` and
+subsequently upgraded (user-approved) and re-verified live on
+[`Niko1221/Strata v0.2.29`](https://github.com/Niko1221/Strata/releases/tag/v0.2.29)
+(`3f72fa282604`, `strata-control 0.1.77` commit `c6957016d3345de2c4e1c8121cbf5f11dc6e0250`,
+`strata-engine 0.1.73` from `v0.2.29` `strata-feed.json`) and
+[`Comfy-Org/ComfyUI v0.47.4`](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.4)
+(`d7ccaa84794dd08136aaa27cb9ca005f64444fa9`), with pinned `hermes-agent v0.23.6`
+(`a6d60eda2aa6d0bf59189a79647ca8e35600a141`), `ComfyUI-GGUF` (`6ea2651`), and
+Python `3.14.8`. The user explicitly rejected switching to
+`ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` (logged in freshness audit only; zero
+switch/download performed). Historical
+[`Niko1221/Strata#1493`](https://github.com/Niko1221/Strata/pull/1493) is
+retained in history/research only (no upstream PR modification without target
+validation). All 11 `v0.2.28`/`v0.47.0` receipts remain preserved alongside the
+5 `v0.2.29`/`v0.47.4` receipts:
+
+- **Tesla T4 receipts (`provenance/colab-t4/`):**
+  - *`v0.2.29` (`t4_v0229_suite_result.json`, `t4_v0229_e2e_result.json`):*
+    `IQ3_S --mmap-experts` live load (`90.8 s`, `7.349 GiB` avail RAM), Tier-1
+    `shrink_vram(1400)` -> `1,929.8 MiB` & `restore_vram(0)` -> `703.8 MiB`,
+    live `T4_V0229_OK` (`213.87 s`, `0.4 tok/s`, `61.0%` hit), external PGID
+    `h264_nvenc` + CPU Tier-2 park (`14,912.7 MiB` free VRAM, descendant PGID
+    `169381` exited, `port_free=true`), `recovery_s=5.0` hysteresis resume
+    (`new_owner_id: strata-b463bb6fa0254add94804a11cac81f49`,
+    `distinct_owner=true`), interrupted+passed `cpp17-stdout` (`23 units`) +
+    live `h264_nvenc` (`90` frames, `LD_LIBRARY_PATH=/usr/lib64-nvidia`,
+    `job_memory_mib=None`), snapshot restore & `Hermes v0.23.6 SessionDB`.
+  - *Preserved `v0.2.28` (`t4_suite_result.json`, `t4_live_e2e_result.json`, `t4_soak_result.json`):*
+    initial `--mmap-experts` E2E (`180.07 s`, `~0.5 tok/s`), crash orphan
+    cleanup (`rc=-15`), honest T4 media refusal without quant downgrade, and
+    3-cycle fault-injected soak.
+- **NVIDIA L4 receipts (`provenance/colab-l4/`):**
+  - *`v0.2.29` + `v0.47.4` (`l4_v0229_v0474_e2e_result.json`, `l4_v0229_v0474_autonomous_full.json`, `l4_v0229_v0474_suite_result.json`):*
+    `72/72` Linux non-lineage unit tests (`9.109 s OK`), `IQ3_S --resident-experts --vision`
+    load (`89.42 s`, `43.729 GiB` avail RAM), Tier-1 `2048 MiB` shrink/restore
+    (`2,171.125 / 1,989.125 MiB` free), `acquire_tool(COLAB_COMFY_VIDEO_REQUIREMENTS)`
+    Tier-2 park (`24.24 s`, `51.123 GiB` avail RAM, `22,563.125 MiB` free VRAM),
+    `ComfyUI v0.47.4` `Turbo Q8_0` (`steps=8`, 2-car prompt, `111.31 s`,
+    `34.598 GiB` min RAM) -> **full 20-step `MiniMax-H3 Ref2VA 8-bit` 141-frame
+    MP4** (`1,164.46 s`, `min_available_ram_gib=1.218`,
+    `peak_vram_used_mib=22,750.88`), clean ComfyUI stop -> `complete_tool`
+    auto-restore of `Strata v0.2.29` (`174.8 s`, `distinct_owner=true`), live
+    `IQ3_S + CPU strata-vision` multimodal review (`304.03 s`, `6.4 tok/s`,
+    `90.3%` hit — confirming both cars present, generally good front/angled
+    identity and plausible motion, with honest frame-140 side-view checkered
+    texture drift), and `validate_media_output` passed (`960x544, 141 frames,
+    24.0 fps, 5.875 s, 0.0 s start/duration delta, 0.0417 s A/V onset delta,
+    -14.00 dBFS RMS`).
+  - *Preserved `v0.2.28` + `v0.47.0` (`l4_resident_smoke_result.json`, `l4_media_step2_baseline.json`, `l4_media_step3_adaptive.json`, `l4_vision_review.json`, `l4_autonomous_runner_full.json`, `l4_suite_result.json`, `l4_turbo_124f_result.json`, `l4_minimax_124f_result.json`):*
+    co-optimized 141f baseline vs adaptive comparison, 124f tuning, and
+    earlier 8-step video critique (`l4_vision_review.json`).
+- **Material Colab limits preserved (visual realism & semantic audio NOT unconditionally passed):**
+  `unsloth/MiniMax-H3-GGUF` lacked `minimax` arch support in `city96/ComfyUI-GGUF`,
+  so L4 media used official `Comfy-Org/MiniMax-H3` 8-bit `safetensors` +
+  `Comfy-Org/Qwen-Image-2.1` BF16 VAE. Windows `2 * bundle_bytes + 7 GiB`
+  (`103.3 GiB`) refuses on L4 (`52.96 GiB` RAM, 0 swap); with Strata Tier-2
+  parked and `--cache-none`, `MiniMax-H3` 141f completes with `1.196–1.218 GiB`
+  min free RAM (`< 7 GiB`) and `22,750.88–23,006.88 MiB` peak VRAM (`~27–283 MiB`
+  below L4 ceiling), documented with `--revalidated-ram-floor-gib 48.0`.
+  Upgrading to `ComfyUI v0.47.4` 20-step improved identity/motion over the
+  earlier 8-step run (`l4_vision_review.json`), but frame-140 side-view
+  checkered texture artifacting remains honestly noted and
+  `semantic_audio_acceptance` remains `incomplete`
+  (`vision_cannot_substitute_for_audio=True`).
+- **Software Freshness Audit (`2026-12-08`, preserved alongside tested receipts):**
+  `Niko1221/Strata` tested `v0.2.28` (`engine 0.1.73`) and then user-approved
+  upgrade `v0.2.29` (`3f72fa282604`, `strata-control 0.1.77` commit
+  `c6957016d3345de2c4e1c8121cbf5f11dc6e0250`, `strata-engine 0.1.73` from
+  `v0.2.29` `strata-feed.json`, published `2026-12-08T06:29:11Z`);
+  `NousResearch/hermes-agent` tested `v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`,
+  latest GitHub release `2026-12-02`; `main HEAD` `c4d08937bdf2` on `2026-12-08`);
+  `Comfy-Org/ComfyUI` tested `v0.47.0` and then user-approved upgrade `v0.47.4`
+  (`d7ccaa84794dd08136aaa27cb9ca005f64444fa9`, `2026-12-08T06:33:09Z`);
+  `city96/ComfyUI-GGUF` remains at `6ea2651e7df6` (`2026-01-12`);
+  `unsloth/Qwen-Image-2.1-Turbo-GGUF` (`bd53e520a644...`, `2026-11-11`),
+  `Comfy-Org/Qwen-Image-2.1` (`aacf31a6d48e...`, `2026-10-29`), and
+  `Comfy-Org/MiniMax-H3` (`4b53a3519143...`, `2026-11-15`) are at latest
+  upstream revisions; `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`
+  (`44ffdcf79f095f919c39039aec829d7591813fe9`, `lastModified 2026-12-07T16:57:45Z`)
+  was logged as an optional newer candidate and explicitly rejected by the user
+  (zero switch/download; verified baseline remains
+  `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` `IQ3_S`).
 
 **Integrated development source — 9 November 2026:** PRs #34–#39 merged in
 dependency order into `main` at `f362ed0ed8c0f9f6552bd71c9c3ba9e8a847aa3a`.

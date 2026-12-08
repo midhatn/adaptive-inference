@@ -1,6 +1,6 @@
 # Adaptive Inference roadmap
 
-**Updated: 9 November 2026. Status: living plan, with evidence-based completion gates.**
+**Updated: 8 December 2026. Status: living plan, with evidence-based completion gates.**
 
 This is a **research-first implementation plan**. The destination and acceptance
 standards guide the work; the proposed mechanisms and sequence remain revisable.
@@ -71,7 +71,124 @@ interrupted runs will remain identified as such.
 
 ## Milestones and dependency order
 
-**Current continuation — 9 November 2026:** PRs #34–#39 are merged in dependency
+**Current continuation — 8 December 2026 (`feat/colab-t4-l4-always-on`):**
+A standalone Linux/Colab always-on runtime (`src/adaptive_inference/colab/` and
+`examples/colab/`) implements and verifies M1–M6 contracts on live Google Colab
+**Tesla T4** and **NVIDIA L4** GPUs, incrementally verified first on `Strata
+v0.2.28` + `ComfyUI v0.47.0` and then upgraded (with user approval) and
+re-verified live on [`Niko1221/Strata v0.2.29`](https://github.com/Niko1221/Strata/releases/tag/v0.2.29)
+(`3f72fa282604`, `strata-control 0.1.77` commit `c6957016d3345de2c4e1c8121cbf5f11dc6e0250`,
+`strata-engine 0.1.73` from `v0.2.29` `strata-feed.json`) and
+[`Comfy-Org/ComfyUI v0.47.4`](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.4)
+(`d7ccaa84794dd08136aaa27cb9ca005f64444fa9`), serving the user-directed
+checkpoint [`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`)](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/main/IQ3_S),
+pinned `hermes-agent v0.23.6` (`a6d60eda2aa6d0bf59189a79647ca8e35600a141`),
+`ComfyUI-GGUF` (`6ea2651`), and Python `3.14.8`. The user explicitly rejected
+switching to `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` (logged in the freshness
+record only; zero switch or download performed). Historical
+[`Niko1221/Strata#1493`](https://github.com/Niko1221/Strata/pull/1493) remains
+in history/research only; no upstream PR edits are made without target
+validation. Verification is hardware-partitioned across the two tiers (all 11
+prior `v0.2.28`/`v0.47.0` receipts remain preserved alongside the 5 new
+`v0.2.29`/`v0.47.4` receipts):
+
+- **Colab Tesla T4 (`provenance/colab-t4/`):**
+  - *`v0.2.29` live suite & E2E (`t4_v0229_suite_result.json`, `t4_v0229_e2e_result.json`):*
+    `IQ3_S --mmap-experts --ple-io direct` live load (`90.8 s`, `7.349 GiB`
+    avail RAM), Tier-1 `shrink_vram(1400)` -> `1,929.8 MiB` free and
+    `restore_vram(0)` -> `703.8 MiB` free, live `T4_V0229_OK` (`213.87 s`,
+    `0.4 tok/s`, `61.0%` hit), external PGID `h264_nvenc` + CPU Tier-2 park
+    (`14,912.7 MiB` free VRAM, descendant PGID `169381` exited, `port_free=true`),
+    `recovery_s=5.0` hysteresis resume (`new_owner_id: strata-b463bb6fa0254add94804a11cac81f49`,
+    `distinct_owner=true`), interrupted+passed `cpp17-stdout` (`23 units`) +
+    live `h264_nvenc` (90 frames, `LD_LIBRARY_PATH=/usr/lib64-nvidia`,
+    `job_memory_mib=None`), snapshot restore, and `Hermes v0.23.6 SessionDB`.
+  - *Preserved `v0.2.28` baseline (`t4_suite_result.json`, `t4_live_e2e_result.json`, `t4_soak_result.json`):*
+    initial live `--mmap-experts` E2E (`180.07 s`, `~0.5 tok/s`), crash orphan
+    cleanup (`rc=-15`), T4 media refusal without quant downgrade, and 3-cycle
+    fault-injected soak (`20,480 B` SQLite DB).
+- **Colab NVIDIA L4 (`provenance/colab-l4/`):**
+  - *`v0.2.29` + `ComfyUI v0.47.4` live E2E & Autonomous Media (`l4_v0229_v0474_e2e_result.json`, `l4_v0229_v0474_autonomous_full.json`, `l4_v0229_v0474_suite_result.json`):*
+    `72/72` Linux non-lineage unit tests (`Ran 72 tests in 9.109s OK`), `IQ3_S
+    --resident-experts --vision` load (`89.42 s`, `43.729 GiB` avail RAM),
+    Tier-1 `2048 MiB` shrink/restore (`2,171.125 / 1,989.125 MiB` free),
+    `acquire_tool(COLAB_COMFY_VIDEO_REQUIREMENTS)` Tier-2 park (`24.24 s`,
+    `51.123 GiB` avail RAM, `22,563.125 MiB` free VRAM), `ComfyUI v0.47.4`
+    `Turbo Q8_0` (`steps=8`, 2-car prompt, `111.31 s`, `34.598 GiB` min RAM) ->
+    **full 20-step `MiniMax-H3 Ref2VA 8-bit` 141-frame MP4** (`1,164.46 s`,
+    `min_available_ram_gib=1.218`, `peak_vram_used_mib=22,750.88`), clean
+    ComfyUI stop -> `complete_tool` auto-restore of `Strata v0.2.29` (`174.8 s`,
+    `distinct_owner=true`), live `IQ3_S + CPU strata-vision` multimodal
+    evaluation (`304.03 s`, `6.4 tok/s`, `90.3%` hit — confirming both red and
+    blue cars present, generally good identity in front/angled views, plausible
+    motion, and honest side-view artifacting/checkered texture drift on frame
+    140), and `validate_media_output` passed (`960x544`, `141` frames, `24.0`
+    fps, `5.875 s`, start/duration delta `0.0 s`, `content_av_onset_delta
+    0.0417 s`, `-14.00 dBFS` RMS).
+  - *Preserved `v0.2.28` + `v0.47.0` receipts (`l4_resident_smoke_result.json`, `l4_media_step2_baseline.json`, `l4_media_step3_adaptive.json`, `l4_vision_review.json`, `l4_autonomous_runner_full.json`, `l4_suite_result.json`, `l4_turbo_124f_result.json`, `l4_minimax_124f_result.json`):*
+    co-optimized 141f baseline vs adaptive comparison, 124f tuning, and the
+    earlier 8-step video critique (`l4_vision_review.json`).
+
+**Material Colab limitations preserved honestly (visual realism and semantic
+audio are NOT marked passed):**
+1. *GGUF architecture gap:* `unsloth/MiniMax-H3-GGUF` is incompatible with
+   `city96/ComfyUI-GGUF` (missing `minimax` architecture), so L4 media used
+   official `Comfy-Org/MiniMax-H3` 8-bit `safetensors`
+   (`minimax_h3_ref2va_pruned_int8_convrot.safetensors` +
+   `qwen3vl_32b_minimax_h3_int8_convrot.safetensors`) and `Comfy-Org/Qwen-Image-2.1`
+   BF16 VAE (`qwen_image_2.1_vae_bf16.safetensors`).
+2. *L4 memory ceiling vs Windows formula:* Windows' `2 * bundle_bytes + 7 GiB`
+   (`103.3 GiB`) refuses on L4 (`52.96 GiB` RAM, 0 swap); with Strata Tier-2
+   parked and `--cache-none`, `MiniMax-H3` 141f succeeds with `1.196 GiB` min
+   free RAM (`< 7 GiB` margin) and `22,750.88–23,006.88 MiB` peak VRAM
+   (`~27–283 MiB` below L4's `23,034 MiB` ceiling), documented alongside
+   `--revalidated-ram-floor-gib 48.0`.
+3. *T4 `--mmap-experts` and `POST /v1/vram` physics:* cold prompt speed is
+   `~0.5 tok/s`; `POST /v1/vram` shrinks in `512 MiB` segments (~200–380 MiB
+   offset cured via 1-shot retry) and `restore_vram(0)` requires
+   `vram_timeout_s=30.0` (cured 5s timeout).
+4. *Scrubbed POSIX tool recipe constraints:* `LinuxCompilerRecipe` requires
+   `make` pinned + `PATH`, and `h264_nvenc` requires
+   `LD_LIBRARY_PATH=/usr/lib64-nvidia` + `job_memory_mib=None` (CUDA UVM virtual
+   address space).
+5. *Autonomous Media Step 4 quality & audio boundaries:* technical
+   `validate_media_output` passed (`141` frames @ 24fps, `960x544`, `0.0s`
+   start/duration delta, `0.0417s` A/V onset delta, `-15.79 / -14.13 / -14.00
+   dBFS` RMS), and upgrading to `ComfyUI v0.47.4` with the full **20-step**
+   `MiniMax-H3` run (`l4_v0229_v0474_e2e_result.json`, `304.03 s`, `6.4 tok/s`)
+   improved over the earlier 8-step run (`l4_vision_review.json`), confirming
+   both red and blue cars present with generally good front/angled identity and
+   plausible motion; however, it still reported honest side-view checkered
+   texture drift/artifacting on frame 140, so visual quality is NOT marked
+   unconditionally passed, and `semantic_audio_acceptance` remains `incomplete`
+   (`vision_cannot_substitute_for_audio=True`).
+
+**Software Freshness Audit (`2026-12-08`, preserved alongside all tested evidence):**
+- `Niko1221/Strata`: Initial `v0.2.28` (`engine 0.1.73`) receipts preserved;
+  subsequently upgraded (user-approved) and verified live on `v0.2.29`
+  (`3f72fa282604`, `strata-control 0.1.77` commit `c6957016d3345de2c4e1c8121cbf5f11dc6e0250`,
+  `strata-engine 0.1.73` from `v0.2.29` `strata-feed.json`, published
+  `2026-12-08T06:29:11Z`).
+- `NousResearch/hermes-agent`: Tested `v0.23.6`
+  (`commit a6d60eda2aa6d0bf59189a79647ca8e35600a141`), which is the latest
+  GitHub release (`2026-12-02`); `main HEAD` is `c4d08937bdf2` (`2026-12-08`).
+- `Comfy-Org/ComfyUI`: Initial `v0.47.0` receipts preserved; subsequently
+  upgraded (user-approved) and verified live on `v0.47.4`
+  (`d7ccaa84794dd08136aaa27cb9ca005f64444fa9`, `2026-12-08T06:33:09Z`).
+  `city96/ComfyUI-GGUF` remains at `6ea2651e7df6` (`2026-01-12`).
+- `unsloth/Qwen-Image-2.1-Turbo-GGUF` (`bd53e520a644...`, `2026-11-11`),
+  `Comfy-Org/Qwen-Image-2.1` (`aacf31a6d48e...`, `2026-10-29`), and
+  `Comfy-Org/MiniMax-H3` (`4b53a3519143...`, `2026-11-15`) are already at
+  latest upstream revisions.
+- `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`
+  (`44ffdcf79f095f919c39039aec829d7591813fe9`, `lastModified 2026-12-07T16:57:45Z`)
+  exists with `Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf` (`16.61 GB`) +
+  `mmproj-Qwen4-35B-A3B-BF16.gguf` (`902.8 MB`) as an optional newer candidate;
+  **the user explicitly rejected switching to `Qwen4-35B-A3B-GSQ-RCO-GGUF`**
+  (logged in freshness record only; zero switch or download performed), and the
+  verified baseline remains `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`).
+
+**Previous continuation — 9 November 2026:** PRs #34–#39 are merged in dependency
 order at `f362ed0ed8c0f9f6552bd71c9c3ba9e8a847aa3a`. Its tree
 `7d17387075e4ac11be05384c5c1b109eaa76f149` matches reviewed development head
 `08053a00d92c065b88bda3ce14f80a7cfe078f0f`. The [Unreleased notes](CHANGELOG.md#unreleased--development-after-040a1)
@@ -268,12 +385,12 @@ and public reproduction retain their separate evidence boundaries.
 
 | ID | Deliverable | Depends on | Current status |
 | --- | --- | --- | --- |
-| M1 | One complete corrected handoff and agent-restart workflow | Existing foundation | Accepted for the bounded Windows/Strata/Hermes IQ3_S composition |
-| M2 | A practical persistent controller with durable waiting and clear user intent | M1 for live integration acceptance | Active: bounded foreground/continuation/two-task run passed both audits; public reproduction and task preparation/setup are available; reference alpha delivered; persistent everyday use remains open |
-| M3 | Measured coexistence with real desktop applications | M2 for broad qualification; a bounded control-window policy now feeds M2 | Early policy work active; broad desktop qualification planned |
-| M4 | Agent-driven compiler and GPU-tool handoffs | M1 and M2; foreground acceptance from M3 | Active: bounded IQ3_S handoffs and exact-known-result automatic worker recovery accepted; active compiler interruption has installed SDK evidence and observer shutdown has a component correction. Their fresh physical gate, loss during an active tool, whole-host loss and broader workflows remain open |
-| M5 | Recovery across application restart, sleep/wake and computer reboot | M2 and supported M4 effect contracts | Active: bounded same-boot application close/reopen accepted; durable reboot-budget checks passed; first actual reboot attempt expired; successful OS reboot and sleep/wake remain open |
-| M6 | A reproducible daily-use release with fault and soak qualification | M3, M4 and M5 for its advertised scope | Planned |
+| M1 | One complete corrected handoff and agent-restart workflow | Existing foundation | Accepted for the bounded Windows/Strata/Hermes IQ3_S composition; Colab T4/L4 isolated-wheel & `IQ3_S` `Strata v0.2.28` + `v0.2.29` & `Hermes v0.23.6` baseline verified |
+| M2 | A practical persistent controller with durable waiting and clear user intent | M1 for live integration acceptance | Active: bounded Windows foreground/continuation/two-task run passed; headless `ColabHost` parked/demand/pause/resume/continue/cancel/stop verified live on T4 & L4 (`Strata v0.2.28` & `v0.2.29`); Windows persistent everyday use remains open |
+| M3 | Measured coexistence with real desktop applications | M2 for broad qualification; a bounded control-window policy now feeds M2 | Early Windows policy work active; Colab T4/L4 Tier-1 `POST /v1/vram` shrink/restore + Tier-2 `h264_nvenc`/CPU contention, yield and `recovery_s=5.0` hysteresis resume verified live (`v0.2.28` & `v0.2.29`); broad Windows desktop qualification planned |
+| M4 | Agent-driven compiler and GPU-tool handoffs | M1 and M2; foreground acceptance from M3 | Active: bounded Windows IQ3_S handoffs and automatic worker recovery accepted; Colab T4 live `cpp17-stdout.v1` active interruption/retry + `nvenc-testclip.v1` passed (`v0.2.28` & `v0.2.29`); L4 Autonomous Media 141f baseline (`v0.47.0`) vs adaptive `acquire_tool` park/restore (`v0.47.0` 8-step and `v0.47.4` 20-step) passed technical MP4 checks, while 20-step visual review still flagged frame-140 side-view artifacting and semantic audio remains `incomplete` |
+| M5 | Recovery across application restart, sleep/wake and computer reboot | M2 and supported M4 effect contracts | Active: Windows same-boot close/reopen accepted (OS reboot open); Colab T4/L4 `CLOCK_BOOTTIME` + `boot_id` + SQLite/Hermes `SessionDB` atomic snapshot sync/restore & crash orphan cleanup verified live |
+| M6 | A reproducible daily-use release with fault and soak qualification | M3, M4 and M5 for its advertised scope | Bounded Linux/Colab 3-cycle fault-injected soak + provenance receipts verified on T4 & L4; multi-hour/full-day Windows & Colab soak and passing visual/audio media quality remain open |
 | M7 | Broader engine and agent adapters using the same contracts | M2 contract stability; native acceptance follows M3–M6 | Staged expansion |
 | M8 | Better policy and efficiency from measured evidence | Stable M3/M4 workloads and M6 baseline | Optional optimization |
 | M9 | Additional hardware and distributed resource ownership | Relevant M7 adapters and measured demand | Conditional research |

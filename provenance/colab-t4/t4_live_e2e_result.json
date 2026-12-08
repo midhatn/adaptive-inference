@@ -1,0 +1,208 @@
+{
+  "schema": "adaptive.colab.t4-live-e2e.v1",
+  "host_boot": {
+    "source": "linux-proc-boot_id-btime.v1",
+    "boot_id": "36ee196e-b530-42a7-bd02-b4e5b6f9ca18",
+    "btime": 1796677925,
+    "hostname": "762317a77420",
+    "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+    "cgroup": "/../../jupyter-children"
+  },
+  "m3_no_ai_baseline": {
+    "nvenc": {
+      "tag": "no_ai_baseline",
+      "rc": 0,
+      "elapsed_s": 1.731,
+      "stderr_tail": "=N/A    \rframe=   47 fps=0.0 q=33.0 size=N/A time=00:00:01.46 bitrate=N/A speed=2.93x    \r[out#0/null @ 0x590398d58b00] video:1301kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  120 fps=0.0 q=34.0 Lsize=N/A time=00:00:03.86 bitrate=N/A speed=5.94x    \n"
+    },
+    "cpu": {
+      "workers": 2,
+      "elapsed_s": 2.538,
+      "rcs": [
+        0,
+        0
+      ]
+    }
+  },
+  "iq3_s_live": {
+    "owner_id": "strata-3d9a903d0d95401da2001e20e75ea644",
+    "load_s": 90.93,
+    "available_ram_gib": 7.356,
+    "vram_used_mib": 14656.1875,
+    "vram_free_mib": 703.8125
+  },
+  "tier1_vram": {
+    "shrink": {
+      "tier": "tier1_elastic_vram_shrink",
+      "applied": true,
+      "reserve_mib": 1400,
+      "device": 0,
+      "observed_free_mib": 1929.8125,
+      "observed_used_mib": 13430.1875,
+      "engine_response": {
+        "status": "ok",
+        "reserve_mib": 2407,
+        "expert_slots": 3660,
+        "expert_slots_full": 4295,
+        "expert_cache_mib": 7168,
+        "expert_cache_full_mib": 8392,
+        "vram_free_mib": 1929,
+        "prompt_chunk": 8192,
+        "cards": "0:7168:1929",
+        "device": 0,
+        "vram_free_on_device_mib": 1929,
+        "per_device": {
+          "0": {
+            "mapped_mib": 7168,
+            "free_mib": 1929
+          }
+        }
+      },
+      "stopped": false,
+      "released": false,
+      "port_free": false,
+      "confirmed_process_exits": 0,
+      "requested_reserve_mib": 2407
+    },
+    "free_mib_shrunk": 1929.8125,
+    "restore": {
+      "tier": "tier1_elastic_vram_restore",
+      "applied": true,
+      "reserve_mib": 0,
+      "device": 0,
+      "observed_free_mib": 703.8125,
+      "observed_used_mib": 14656.1875,
+      "engine_response": {
+        "status": "ok",
+        "reserve_mib": 0,
+        "expert_slots": 4295,
+        "expert_slots_full": 4295,
+        "expert_cache_mib": 8394,
+        "expert_cache_full_mib": 8392,
+        "vram_free_mib": 703,
+        "prompt_chunk": 8192,
+        "cards": "0:8394:703",
+        "device": 0,
+        "vram_free_on_device_mib": 703,
+        "per_device": {
+          "0": {
+            "mapped_mib": 8394,
+            "free_mib": 703
+          }
+        }
+      },
+      "stopped": false,
+      "released": false,
+      "port_free": false,
+      "confirmed_process_exits": 0
+    },
+    "free_mib_restored": 703.8125
+  },
+  "live_gateway_inference": {
+    "status": 200,
+    "elapsed_s": 180.07,
+    "content": "T4_OK",
+    "usage": {
+      "prompt_tokens": 59,
+      "completion_tokens": 34,
+      "total_tokens": 93,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 29
+      }
+    }
+  },
+  "m3_contention_and_yield": {
+    "nvenc_during_yield": {
+      "tag": "nvenc_gpu_contention",
+      "rc": 0,
+      "elapsed_s": 5.483,
+      "stderr_tail": "3.4x    \rframe=  418 fps=108 q=34.0 size=N/A time=00:00:13.80 bitrate=N/A speed=3.57x    \r[out#0/null @ 0x566db3339b00] video:3994kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  450 fps=114 q=35.0 Lsize=N/A time=00:00:14.86 bitrate=N/A speed=3.77x    \n"
+    },
+    "cpu_during_yield": {
+      "workers": 2,
+      "elapsed_s": 5.166,
+      "rcs": [
+        0,
+        0
+      ]
+    },
+    "observed_yield_state": "parked",
+    "final_parked_state": "parked",
+    "vram_used_mib_after_yield": 447.3125,
+    "vram_free_mib_after_yield": 14912.6875,
+    "release_events": [
+      {
+        "owner_id": "strata-3d9a903d0d95401da2001e20e75ea644",
+        "released": true,
+        "cleanup_confirmed": true,
+        "retained_processes": 1,
+        "confirmed_process_exits": 1,
+        "port_free": true,
+        "handles": [
+          {
+            "pid": 148905,
+            "pgid": 148905,
+            "starttime_ticks": 3441294,
+            "exited": true,
+            "returncode": 0,
+            "sigterm_sent": true,
+            "sigkill_sent": false,
+            "remaining_pgid_pids": [],
+            "pidfd_exited": true
+          }
+        ],
+        "descendant_pgids": [
+          148930
+        ],
+        "remaining_pgid_pids": [],
+        "remaining_cgroup_pids": [],
+        "scope": "Tier-2 full PGID termination and port release verified"
+      }
+    ]
+  },
+  "hysteresis_resume": {
+    "state": "ready",
+    "resume_elapsed_s": 121.77,
+    "new_owner_id": "strata-3fb90c5c31124cb8b77b3ab63bfb516b",
+    "distinct_owner": true
+  },
+  "host_clean_stop": {
+    "vram_used_mib": 447.3125,
+    "vram_free_mib": 14912.6875,
+    "snapshot_generation": "snap-01796713041506779164-f582a4b41d8d"
+  },
+  "m4_live_tools": {
+    "cpp_attempt1_status": "interrupted",
+    "cpp_attempt1_exits": true,
+    "cpp_attempt2_status": "passed",
+    "cpp_attempt2_stdout_sha256": "458e1deb705506687fa676772dbc70df06f3168034f03eef9679ac85d5bbc5c7",
+    "cpp_verified": {
+      "source_sha256": "327a90d1cbf186c0fd8425354e573268293a66378438caa8d15b065be5f691c5",
+      "stdout_sha256": "458e1deb705506687fa676772dbc70df06f3168034f03eef9679ac85d5bbc5c7"
+    },
+    "video_attempt1_status": "passed",
+    "video_attempt1_media": {
+      "codec_name": "h264",
+      "width": 1280,
+      "height": 720,
+      "frames": 90
+    },
+    "video_verified": {}
+  },
+  "m5_durability_and_crash": {
+    "restored_generation": "snap-01796713041506779164-f582a4b41d8d",
+    "task_preserved": true,
+    "orphan_pid": 155784,
+    "orphan_terminated_rc": -15,
+    "hermes_live_sessiondb": {
+      "session_id": "t4-hermes-sess-1",
+      "model": "qwen3.8-flash-next-iq3_s",
+      "title": "Live T4 Durability Task",
+      "end_reason": "task_completed",
+      "msg_count": 1
+    }
+  }
+}

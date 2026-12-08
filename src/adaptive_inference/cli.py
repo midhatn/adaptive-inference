@@ -1,11 +1,17 @@
 import argparse
 import asyncio
+import contextlib
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
+import signal
+import stat
 import sys
+from urllib.parse import urlsplit
+import uuid
 
-from aiohttp import ClientError, ClientSession, ClientTimeout, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, UnixConnector, web
 
 from . import __version__
 from .adapters import list_profiles
@@ -13,6 +19,327 @@ from .config import env_secret, load_config
 from .context_budget import plan_context_budget
 from .demo import run_demo
 from .gateway import create_app
+
+
+_COLAB_CONTROL_MAX_BYTES = 4 * 1024 * 1024
+_COLAB_CONTROL_STATE_NAME = "control-state.json"
+_COLAB_CONTROL_SCHEMA = "adaptive.colab.control-state.v1"
+
+
+def _write_atomic_json(path: Path, payload: dict, *, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{uuid.uuid4().hex}")
+    encoded = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+    os.replace(tmp, path)
+    if os.name != "nt":
+        os.chmod(path, mode)
+
+
+def _redact_secret(text: str, secret: str | None) -> str:
+    if not secret:
+        return text
+    return text.replace(secret, "[REDACTED]")
+
+
+def _load_colab_control_connection(local_dir: Path) -> tuple[str, str]:
+    root = Path(local_dir).expanduser().resolve()
+    state_path = root / _COLAB_CONTROL_STATE_NAME
+    if not state_path.is_file():
+        raise FileNotFoundError(f"Colab control state not found at {state_path}")
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Invalid Colab control state file: {exc}") from exc
+    if not isinstance(state, dict):
+        raise ValueError("Colab control state must be a JSON object")
+
+    control_url = state.get("control_url")
+    if not isinstance(control_url, str) or not control_url.strip():
+        raise ValueError("Colab control state missing control_url")
+    control_url = control_url.strip()
+
+    raw_token_path = state.get("token_path")
+    if raw_token_path is None:
+        token_path = root / "control.token"
+    elif isinstance(raw_token_path, str) and raw_token_path.strip():
+        token_path = Path(raw_token_path).expanduser().resolve()
+        if not token_path.is_relative_to(root):
+            raise ValueError("Control token path escapes local_dir")
+    else:
+        raise ValueError("Invalid token_path in Colab control state")
+
+    if not token_path.is_file():
+        raise FileNotFoundError(f"Colab control bearer token missing at {token_path}")
+    if os.name != "nt":
+        mode = stat.S_IMODE(token_path.stat().st_mode)
+        if mode & 0o077:
+            raise ValueError("Colab control token permissions are too permissive; expected 0600")
+    token = token_path.read_text(encoding="utf-8").strip()
+    if not token:
+        raise ValueError("Colab control bearer token is empty")
+    return control_url, token
+
+
+async def _colab_control_request(
+    local_dir: Path,
+    method: str,
+    endpoint: str,
+    payload: dict | None = None,
+    *,
+    timeout_s: float = 15.0,
+) -> dict:
+    control_url, token = _load_colab_control_connection(local_dir)
+    connector = None
+    if control_url.startswith("unix://"):
+        sock_path = control_url[len("unix://"):]
+        if not sock_path:
+            raise ValueError("Empty unix:// control socket path")
+        connector = UnixConnector(path=sock_path)
+        base_url = "http://localhost"
+    else:
+        parsed = urlsplit(control_url)
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "http"
+            or host not in ("127.0.0.1", "localhost", "::1")
+            or parsed.port is None
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("Control URL must target local loopback HTTP or unix:// socket")
+        base_url = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        async with ClientSession(
+            connector=connector,
+            timeout=ClientTimeout(total=timeout_s),
+            trust_env=False,
+        ) as session:
+            req_kwargs: dict = {"headers": headers, "allow_redirects": False}
+            if payload is not None:
+                req_kwargs["json"] = payload
+            async with session.request(method, base_url + endpoint, **req_kwargs) as resp:
+                if resp.content_length is not None and resp.content_length > _COLAB_CONTROL_MAX_BYTES:
+                    raise RuntimeError("Colab control response exceeds 4 MiB")
+                buf = bytearray()
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    if len(buf) + len(chunk) > _COLAB_CONTROL_MAX_BYTES:
+                        raise RuntimeError("Colab control response exceeds 4 MiB")
+                    buf.extend(chunk)
+                try:
+                    data = json.loads(buf.decode("utf-8")) if buf else {}
+                except (UnicodeDecodeError, ValueError) as exc:
+                    raise RuntimeError(f"Colab control returned invalid JSON (HTTP {resp.status})") from exc
+                if not isinstance(data, dict):
+                    raise RuntimeError(f"Colab control returned unexpected JSON shape (HTTP {resp.status})")
+                if resp.status >= 400:
+                    err = data.get("error") if isinstance(data.get("error"), dict) else {}
+                    code = err.get("code") or f"http_{resp.status}"
+                    msg = err.get("message") or code
+                    raise RuntimeError(_redact_secret(f"Colab control error ({code}): {msg}", token))
+                return data
+    except (ClientError, OSError, ValueError, RuntimeError) as exc:
+        if isinstance(exc, RuntimeError):
+            raise RuntimeError(_redact_secret(str(exc), token)) from None
+        raise type(exc)(_redact_secret(str(exc), token)) from None
+
+
+def _resolve_strata_config_path(profile, local_dir: Path, profile_path: Path) -> Path:
+    for candidate in (
+        local_dir / "strata.json",
+        profile.strata_dir / "strata.json",
+        profile_path.expanduser().resolve().parent / "strata.json",
+    ):
+        if candidate.is_file():
+            return candidate
+    return local_dir / "strata.json"
+
+
+def _resolve_strata_executable(profile) -> tuple[str, str, Path | None]:
+    control_dir = profile.strata_dir / "control"
+    resolved_control = control_dir if control_dir.is_dir() else None
+    py_exe = str(profile.host_python) if profile.host_python.is_file() else sys.executable
+    if resolved_control is not None:
+        if (resolved_control / "serve" / "server.py").is_file():
+            return py_exe, "serve_module", resolved_control
+        if (resolved_control / "strata.py").is_file():
+            return py_exe, "strata_py", resolved_control
+    engine_bin = profile.strata_dir / "engine" / "strata"
+    if engine_bin.is_file():
+        return str(engine_bin), "strata_cli", resolved_control
+    root_bin = profile.strata_dir / "strata"
+    if root_bin.is_file():
+        return str(root_bin), "strata_cli", resolved_control
+    return "strata", "strata_cli", resolved_control
+
+
+async def _colab_start(args) -> dict:
+    from .colab.colab_host import ColabHost
+    from .colab.linux_activity import ColabContentionPolicy, LinuxActivityReader
+    from .colab.nvml_linux import LinuxNvmlReader, NvmlUnavailableError
+    from .colab.profile import ColabProfile
+    from .colab.strata_adapter import StrataLaunchSpec, StrataLinuxAdapter
+
+    profile = ColabProfile.load(args.profile)
+    local_dir = args.local_dir.expanduser().resolve()
+    persist_dir = args.persist_dir.expanduser().resolve() if args.persist_dir is not None else profile.persist_dir
+
+    strata_cfg = _resolve_strata_config_path(profile, local_dir, args.profile)
+    strata_exe, strata_mode, strata_control_dir = _resolve_strata_executable(profile)
+    spec = StrataLaunchSpec(
+        executable=strata_exe,
+        config_path=strata_cfg,
+        ready_file=local_dir / "strata-ready.json",
+        port=profile.strata_port,
+        mode=strata_mode,
+        vram_elastic=profile.vram_elastic,
+        low_ram_t4=(profile.runtime_tier == "t4"),
+        cwd=strata_control_dir,
+        strata_control_dir=strata_control_dir,
+    )
+
+    nvml_reader = None
+    try:
+        nvml_reader = LinuxNvmlReader()
+    except NvmlUnavailableError:
+        nvml_reader = None
+
+    adapter = StrataLinuxAdapter(
+        spec,
+        nvml_reader=nvml_reader,
+        require_low_ram_flags=bool(profile.hardware_envelope.get("require_low_ram_flags", False)),
+        state_dir=local_dir,
+    )
+    policy = ColabContentionPolicy()
+    host_ref: list[ColabHost] = []
+    reader = LinuxActivityReader(
+        nvml_reader=nvml_reader,
+        owned_pgids_fn=adapter.owned_pgids,
+        interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
+    )
+    host = ColabHost(
+        profile.gateway,
+        local_dir=local_dir,
+        persist_dir=persist_dir,
+        adapter=adapter,
+        policy=policy,
+        reader=reader,
+        restore_requirements=profile.restore_requirements,
+        restore_disk_gib=float(profile.hardware_envelope["min_disk_gib"]),
+    )
+    host_ref.append(host)
+
+    state_file = local_dir / _COLAB_CONTROL_STATE_NAME
+    loop = asyncio.get_running_loop()
+    stop_event = asyncio.Event()
+
+    def _request_stop() -> None:
+        stop_event.set()
+
+    for sig_name in ("SIGINT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
+                loop.add_signal_handler(sig, _request_stop)
+
+    try:
+        startup = await host.start(parked=bool(args.parked))
+        state_payload = {
+            "schema": _COLAB_CONTROL_SCHEMA,
+            "host_pid": os.getpid(),
+            "local_dir": str(local_dir),
+            "persist_dir": str(persist_dir) if persist_dir is not None else None,
+            "control_url": host.bound_control_url,
+            "gateway_url": host.bound_gateway_url,
+            "token_path": str(host.control_token_path),
+            "host_phase": startup.get("host_phase"),
+            "waiting_reason": startup.get("waiting_reason"),
+        }
+        _write_atomic_json(state_file, state_payload, mode=0o600)
+        if args.ready_file is not None:
+            _write_atomic_json(args.ready_file.expanduser().resolve(), state_payload, mode=0o600)
+        print(json.dumps(state_payload), flush=True)
+
+        while not host.closed and not host.closing and not stop_event.is_set():
+            await asyncio.sleep(0.1)
+    finally:
+        await host.close()
+        with contextlib.suppress(OSError):
+            if state_file.is_file():
+                existing = json.loads(state_file.read_text(encoding="utf-8"))
+                if isinstance(existing, dict) and existing.get("host_pid") == os.getpid():
+                    state_file.unlink()
+    return host.close_result or {"closed": True}
+
+
+def _handle_colab_command(args) -> int:
+    cmd = args.colab_command
+    if cmd == "start":
+        result = asyncio.run(_colab_start(args))
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd == "status":
+        result = asyncio.run(_colab_control_request(args.local_dir, "GET", "/control/status"))
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd == "new-task":
+        result = asyncio.run(
+            _colab_control_request(
+                args.local_dir,
+                "POST",
+                "/control/new_task",
+                {
+                    "task_id": args.task_id,
+                    "prompt": args.objective,
+                    "initial_demand": args.demand,
+                },
+            )
+        )
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd in ("pause", "resume", "cancel", "continue"):
+        result = asyncio.run(
+            _colab_control_request(
+                args.local_dir,
+                "POST",
+                f"/control/{cmd}",
+                {"task_id": args.task_id},
+            )
+        )
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd == "stop":
+        result = asyncio.run(_colab_control_request(args.local_dir, "POST", "/control/stop", {}))
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd == "verify-profile":
+        from .colab.profile import ColabProfile, verify_colab_environment
+
+        profile = ColabProfile.load(args.profile)
+        result = verify_colab_environment(profile, required_tools=args.require_tool)
+        print(json.dumps(result, indent=2))
+        return 0
+    if cmd == "sync-state":
+        from .colab.boot_state import restore_state_snapshot, sync_state_snapshot
+
+        if args.restore:
+            result = restore_state_snapshot(args.persist_dir, args.local_dir)
+        else:
+            result = sync_state_snapshot(args.local_dir, args.persist_dir)
+        print(json.dumps(result, indent=2))
+        return 0
+    raise ValueError(f"Unsupported colab subcommand: {cmd!r}")
 
 
 async def doctor(config):
@@ -67,9 +394,48 @@ def main(argv=None):
         budget.add_argument("--" + name, type=int, required=True)
     for name in ("reasoning-tokens", "answer-tokens"):
         budget.add_argument("--" + name, type=int, default=0)
+
+    colab = sub.add_parser("colab", help="Run or control the headless Colab T4/L4 host")
+    colab_sub = colab.add_subparsers(dest="colab_command", required=True)
+
+    colab_start = colab_sub.add_parser("start", help="Start the persistent headless ColabHost")
+    colab_start.add_argument("--profile", type=Path, required=True)
+    colab_start.add_argument("--local-dir", type=Path, required=True)
+    colab_start.add_argument("--persist-dir", type=Path)
+    colab_start.add_argument("--parked", action="store_true")
+    colab_start.add_argument("--ready-file", type=Path)
+
+    colab_status = colab_sub.add_parser("status", help="Fetch live ColabHost control status")
+    colab_status.add_argument("--local-dir", type=Path, required=True)
+
+    colab_new = colab_sub.add_parser("new-task", help="Create a durable task on ColabHost")
+    colab_new.add_argument("--local-dir", type=Path, required=True)
+    colab_new.add_argument("--task-id", required=True)
+    colab_new.add_argument("--objective", required=True)
+    colab_new.add_argument("--demand", choices=("waiting", "active"), default="waiting")
+
+    for cmd_name in ("pause", "resume", "cancel", "continue"):
+        cmd_parser = colab_sub.add_parser(cmd_name, help=f"Send {cmd_name} command to ColabHost")
+        cmd_parser.add_argument("--local-dir", type=Path, required=True)
+        cmd_parser.add_argument("--task-id", required=True)
+
+    colab_stop = colab_sub.add_parser("stop", help="Request clean shutdown of ColabHost")
+    colab_stop.add_argument("--local-dir", type=Path, required=True)
+
+    colab_verify = colab_sub.add_parser("verify-profile", help="Verify ColabProfile, wheel RECORD, and tool SHA-256s")
+    colab_verify.add_argument("--profile", type=Path, required=True)
+    colab_verify.add_argument("--require-tool", action="append", default=[])
+
+    colab_sync = colab_sub.add_parser("sync-state", help="Atomically sync or restore state snapshots")
+    colab_sync.add_argument("--local-dir", type=Path, required=True)
+    colab_sync.add_argument("--persist-dir", type=Path, required=True)
+    colab_sync.add_argument("--restore", action="store_true")
+
     args = parser.parse_args(argv)
     try:
-        if args.command == "prepare-task":
+        if args.command == "colab":
+            return _handle_colab_command(args)
+        elif args.command == "prepare-task":
             from .task_prepare import prepare_task
             result = prepare_task(args.destination, prompt=args.prompt, prompt_file=args.prompt_file,
                                   inputs=args.input, output=args.output, output_format=args.format,

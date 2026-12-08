@@ -125,7 +125,7 @@ def restore_preparation(tree, relative, root=None):
     row = preparation_record(root)['files'][source]
     if fingerprint(tree) != row['successor_ast_sha256']:
         return tree
-    data = (root / source).read_bytes()
+    data = reopen_predecessor(source, (root / source).read_bytes(), root)
     if hashlib.sha256(data).hexdigest() != row['successor_sha256']:
         raise AssertionError('Changed complete task-handover source (task-preparation): ' + relative)
     return ast.parse(preparation_predecessor(source, data, root))

@@ -1,0 +1,334 @@
+{
+  "schema": "adaptive.colab.autonomous-media.v1",
+  "mode": "full",
+  "elapsed_s": 2.0003,
+  "step0": {
+    "step": "step0_preflight",
+    "version_lock": {
+      "strata": "0.2.29",
+      "hermes": "0.23.6",
+      "comfyui": "0.47.4",
+      "llm_model": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+      "image_model": {
+        "model": "Unsloth Qwen Image 2.1 Turbo Q8_0",
+        "quant": "Q8_0",
+        "text_encoder": "INT8",
+        "vae": "BF16",
+        "width": 1024,
+        "height": 576,
+        "sigma_intervals": 8,
+        "sampler": "Euler",
+        "cfg": 1.0,
+        "reserve_vram_gib": 1.0
+      },
+      "video_model": {
+        "model": "MiniMax-H3 Ref2VA Q8",
+        "quant": "Q8",
+        "text_encoder": "Q4_K_M",
+        "video_vae": "INT8",
+        "audio_vae": "FP32",
+        "width": 960,
+        "height": 544,
+        "frames": 141,
+        "fps": 24.0,
+        "steps": 20,
+        "native_audio": true,
+        "reserve_vram_gib": 0.5
+      }
+    },
+    "delegation_audit": {
+      "passed": true,
+      "hermes_min_version": "0.23.6",
+      "backend": "profile_routes",
+      "sequential_verified": true,
+      "max_concurrent": 1,
+      "single_local_endpoint": "http://127.0.0.1:18100",
+      "expected_model": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+      "remote_fallback": false,
+      "routes_audited": {
+        "media_image_worker": {
+          "endpoint": "http://127.0.0.1:18100/v1",
+          "model": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+          "max_concurrent": 1,
+          "tool_requirements": {
+            "ram_gib": 16.0,
+            "commit_gib": 16.0,
+            "vram_mib": 12000.0
+          }
+        },
+        "media_video_worker": {
+          "endpoint": "http://127.0.0.1:18100/v1",
+          "model": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+          "max_concurrent": 1,
+          "tool_requirements": {
+            "ram_gib": 24.0,
+            "commit_gib": 24.0,
+            "vram_mib": 18000.0
+          }
+        }
+      }
+    },
+    "audio_review_preflight": {
+      "schema": "adaptive.audio-review-preflight.v1",
+      "method": null,
+      "method_supported": false,
+      "available": false,
+      "executed": false,
+      "technical_audio_checks": "complete",
+      "semantic_audio_acceptance": "incomplete",
+      "semantic_audio_passed": null,
+      "reason": "no_supported_listening_method_declared",
+      "vision_cannot_substitute_for_audio": true
+    },
+    "fixture_validation": {
+      "valid_passed": true,
+      "timestamp_offset_rejected": true,
+      "timestamp_offset_errors": [
+        "timestamp_offset_exceeded:0.5000s"
+      ],
+      "content_delayed_audio_rejected": true,
+      "content_delayed_audio_errors": [
+        "content_av_onset_mismatch:video=0.100s,audio=1.500s,delta=1.400s"
+      ]
+    },
+    "h3_prompt_contract_valid": true,
+    "h3_prompt_spec": {
+      "subject_definitions": {
+        "red_car": "A glossy red open-wheel racing car matching the reference image.",
+        "blue_car": "A metallic blue open-wheel racing car matching the reference image."
+      },
+      "summary": "[reference generation] Continuous daylight tracking shot of red and blue racing cars cornering cleanly on a closed asphalt circuit.",
+      "retention_analysis": "Maintain car liveries, wheel rotation, crisp tire contact shadows, and track curbs across all 141 frames.",
+      "detailed_description": "Camera tracks smoothly alongside a red car and a blue car exiting an apex in bright daylight with realistic suspension travel and motion blur.",
+      "overall_soundscape": "High-revving twin engine notes, downshift pops, and tire scrub over rumble strips.",
+      "non_diegetic_music": "None."
+    },
+    "passed": true
+  },
+  "step1": {
+    "step": "step1_individual_tuning",
+    "observed_resources": {
+      "available_ram_gib": 51.1784,
+      "available_commit_gib": 51.1784,
+      "available_vram_mib": 22563.12,
+      "available_disk_gib": 69.7538
+    },
+    "engines": {
+      "strata_iq3_s": {
+        "version": "0.2.29",
+        "max_context": 65536,
+        "max_tokens": 10923,
+        "reasoning_effort": "high",
+        "reasoning_budget_tokens": 8192,
+        "experimental_speed_projection": false
+      },
+      "comfyui_turbo_q8_0": {
+        "model": "Unsloth Qwen Image 2.1 Turbo Q8_0",
+        "quant": "Q8_0",
+        "text_encoder": "INT8",
+        "vae": "BF16",
+        "width": 1024,
+        "height": 576,
+        "sigma_intervals": 8,
+        "sampler": "Euler",
+        "cfg": 1.0,
+        "reserve_vram_gib": 1.0
+      },
+      "comfyui_minimax_h3_q8": {
+        "model": "MiniMax-H3 Ref2VA Q8",
+        "quant": "Q8",
+        "text_encoder": "Q4_K_M",
+        "video_vae": "INT8",
+        "audio_vae": "FP32",
+        "width": 960,
+        "height": 544,
+        "frames": 141,
+        "fps": 24.0,
+        "steps": 20,
+        "native_audio": true,
+        "reserve_vram_gib": 0.5
+      },
+      "hermes_agent": {
+        "version": "0.23.6",
+        "max_concurrent": 1
+      }
+    },
+    "envelope_revalidation": {
+      "image_stage": {
+        "fits": true,
+        "stage": "image",
+        "model": {
+          "model": "Unsloth Qwen Image 2.1 Turbo Q8_0",
+          "quant": "Q8_0",
+          "text_encoder": "INT8",
+          "vae": "BF16",
+          "width": 1024,
+          "height": 576,
+          "sigma_intervals": 8,
+          "sampler": "Euler",
+          "cfg": 1.0,
+          "reserve_vram_gib": 1.0
+        },
+        "comfyui_version": "0.47.4",
+        "envelope_mode": "revalidated_linux",
+        "historical_ram_floor_gib": 39.0,
+        "waiting_reason": null,
+        "error_code": null,
+        "quant_downgrade_permitted": false,
+        "capacity_deficit": null
+      },
+      "video_stage": {
+        "fits": true,
+        "stage": "video",
+        "model": {
+          "model": "MiniMax-H3 Ref2VA Q8",
+          "quant": "Q8",
+          "text_encoder": "Q4_K_M",
+          "video_vae": "INT8",
+          "audio_vae": "FP32",
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "steps": 20,
+          "native_audio": true,
+          "reserve_vram_gib": 0.5
+        },
+        "comfyui_version": "0.47.4",
+        "envelope_mode": "revalidated_linux",
+        "historical_ram_floor_gib": 71.0,
+        "waiting_reason": null,
+        "error_code": null,
+        "quant_downgrade_permitted": false,
+        "capacity_deficit": null
+      }
+    }
+  },
+  "step2": {
+    "step": "step2_co_optimized_baseline",
+    "adaptive_controller_present": false,
+    "orchestration": "native_strata_stop_comfy_restart",
+    "feasible_on_observed_hardware": true,
+    "waiting_reason": null,
+    "quant_downgrade_attempted": false,
+    "image_stage_capacity": {
+      "fits": true,
+      "stage": "image",
+      "model": {
+        "model": "Unsloth Qwen Image 2.1 Turbo Q8_0",
+        "quant": "Q8_0",
+        "text_encoder": "INT8",
+        "vae": "BF16",
+        "width": 1024,
+        "height": 576,
+        "sigma_intervals": 8,
+        "sampler": "Euler",
+        "cfg": 1.0,
+        "reserve_vram_gib": 1.0
+      },
+      "comfyui_version": "0.47.4",
+      "envelope_mode": "revalidated_linux",
+      "historical_ram_floor_gib": 39.0,
+      "waiting_reason": null,
+      "error_code": null,
+      "quant_downgrade_permitted": false,
+      "capacity_deficit": null
+    },
+    "video_stage_capacity": {
+      "fits": true,
+      "stage": "video",
+      "model": {
+        "model": "MiniMax-H3 Ref2VA Q8",
+        "quant": "Q8",
+        "text_encoder": "Q4_K_M",
+        "video_vae": "INT8",
+        "audio_vae": "FP32",
+        "width": 960,
+        "height": 544,
+        "frames": 141,
+        "fps": 24.0,
+        "steps": 20,
+        "native_audio": true,
+        "reserve_vram_gib": 0.5
+      },
+      "comfyui_version": "0.47.4",
+      "envelope_mode": "revalidated_linux",
+      "historical_ram_floor_gib": 71.0,
+      "waiting_reason": null,
+      "error_code": null,
+      "quant_downgrade_permitted": false,
+      "capacity_deficit": null
+    },
+    "interventions": 0
+  },
+  "step3": {
+    "step": "step3_adaptive_candidate",
+    "adaptive_controller_present": true,
+    "bounds": {
+      "max_image_attempts": 2,
+      "max_video_attempts": 2,
+      "max_delegated_workers": 4,
+      "sequential_workers": true,
+      "session_budget_s": 14400,
+      "protected_stage_timeout_s": 5700
+    },
+    "feasible_on_observed_hardware": true,
+    "waiting_reason": null,
+    "interventions": 0
+  },
+  "step4": {
+    "step": "step4_independent_verification",
+    "technical_validity": {
+      "passed": true,
+      "errors": [],
+      "tolerances": {
+        "expected_width": 960,
+        "expected_height": 544,
+        "expected_frames": 141,
+        "expected_fps": 24.0,
+        "max_stream_start_delta_s": 0.1,
+        "max_stream_duration_delta_s": 0.25,
+        "max_av_onset_delta_s": 0.35,
+        "min_audio_rms_dbfs": -55.0
+      },
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -14.003422089315688,
+          "peak_dbfs": -7.0421925868293265
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "audio_review": {
+      "schema": "adaptive.audio-review-preflight.v1",
+      "method": null,
+      "method_supported": false,
+      "available": false,
+      "executed": false,
+      "technical_audio_checks": "complete",
+      "semantic_audio_acceptance": "incomplete",
+      "semantic_audio_passed": null,
+      "reason": "no_supported_listening_method_declared",
+      "vision_cannot_substitute_for_audio": true
+    },
+    "visual_realism": "pending_vision_review",
+    "audio_realism": "incomplete",
+    "semantic_synchronization": "technical_onset_checked;semantic_depends_on_audio_review",
+    "final_report_word_count": 26,
+    "final_report": "Autonomous Media Qualification Summary: Technical stream and content-onset checks passed=True; semantic audio acceptance=incomplete (no_supported_listening_method_declared). Visual realism and semantic synchronization are reported separately from technical stream validity."
+  }
+}

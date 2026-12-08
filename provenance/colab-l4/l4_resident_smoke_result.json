@@ -1,0 +1,37 @@
+{
+  "load_s": 115.06,
+  "available_ram_gib_loaded": 44.165,
+  "available_ram_gib_after_inf": 44.159,
+  "vram_used_mib_loaded": 22392.875,
+  "vram_free_mib_loaded": 641.125,
+  "inf_s": 36.58,
+  "content": "",
+  "release": {
+    "owner_id": "strata-01a0e0e133f04ccc9b476ff5a38ce6dd",
+    "released": true,
+    "cleanup_confirmed": true,
+    "retained_processes": 1,
+    "confirmed_process_exits": 1,
+    "port_free": true,
+    "handles": [
+      {
+        "pid": 55223,
+        "pgid": 55223,
+        "starttime_ticks": 1304530,
+        "exited": true,
+        "returncode": 0,
+        "sigterm_sent": true,
+        "sigkill_sent": false,
+        "remaining_pgid_pids": [],
+        "pidfd_exited": true
+      }
+    ],
+    "descendant_pgids": [
+      55244
+    ],
+    "remaining_pgid_pids": [],
+    "remaining_cgroup_pids": [],
+    "scope": "Tier-2 full PGID termination and port release verified"
+  },
+  "vram_used_mib_stopped": 470.875
+}
