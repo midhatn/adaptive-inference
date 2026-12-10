@@ -398,8 +398,13 @@ Observed engine and environment findings on live Colab hardware:
   BF16 VAE (`qwen_image_2.1_vae_bf16.safetensors`) and
   [`unsloth/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF)
   (`Q8_0`). Evaluating `molbal/ComfyUI-GGUF` (or merged upstream PRs `#481`/`#492`/`#493`)
-  with the `Q4_K_M` text encoder remains a concrete candidate to reclaim >10 GiB
-  of host RAM headroom on L4 (`25.3 GiB` INT8 text encoder vs `Q4_K_M` GGUF).
+  with the `Q4_K_M` text encoder remains a concrete candidate to reclaim ~`8.31 GiB`
+  of host RAM headroom on L4 (`25.28 GiB` INT8 `safetensors` text encoder vs `16.97 GiB`
+  `qwen3vl_32b_minimax_h3-Q4_K_M.gguf`, paired with `19.94 GiB`
+  `minimax_h3_ref2va_pruned-Q8_0.gguf`). Seven `L4 / SHAPE_STANDARD` allocation attempts
+  on `2026-12-08` (`10:55Z..12:59Z`, across 2, 1, and 0 active GPUs) returned
+  `FAILED_PRECONDITION`, so this experiment remains queued
+  ([`l4_gguf_q4km_provisioning_unavailable.json`](../provenance/colab-l4/l4_gguf_q4km_provisioning_unavailable.json)).
 - **L4 memory floor revalidation:** Windows' `2 * bundle_bytes + 7 GiB`
   (`103.3 GiB`) refuses on L4 (`52.96 GiB` RAM, 0 swap). With Strata Tier-2
   parked and `--cache-none`, `MiniMax-H3` 141f succeeded with `1.196–1.473 GiB`
@@ -407,11 +412,44 @@ Observed engine and environment findings on live Colab hardware:
   `22,750.88–23,006.88 MiB` peak VRAM (`~27–283 MiB` below L4's `23,034 MiB`
   ceiling), motivating the explicit `--revalidated-ram-floor-gib 48.0` flag
   rather than lowering safety checks silently.
-- **Step 4 vision vs audio separation:** technical stream/onset checks passed;
-  upgrading to `ComfyUI v0.47.4` with the full 20-step `MiniMax-H3` run
-  (`304.03 s`, `6.4 tok/s`, `90.3%` hit) improved identity preservation and
-  motion consistency over the earlier `v0.47.0` 8-step run (`l4_vision_review.json`),
-  while still honestly reporting frame-140 side-view checkered texture drift,
-  and `semantic_audio_acceptance` remains `incomplete`
-  (`vision_cannot_substitute_for_audio=True`). See the
+- **Step 4 vision vs audio separation & calibrated classifier selection:** technical
+  stream/onset checks passed; upgrading to `ComfyUI v0.47.4` with the full 20-step
+  `MiniMax-H3` run (`304.03 s`, `6.4 tok/s`, `90.3%` hit) improved identity preservation
+  and motion consistency over the earlier `v0.47.0` 8-step run (`l4_vision_review.json`),
+  while still honestly reporting frame-140 side-view checkered texture drift. For
+  optional `calibrated_audio_classifier` support (`examples/colab/audio_review.py`),
+  we compared `laion/clap-htsat-unfused` (`Apache-2.0`, `8fa0f1c6d043`, zero-shot
+  text-audio cosine similarity) against `MIT/ast-finetuned-audioset-10-10-0.4593`
+  (`BSD-3-Clause`, `f826b80d28226b62986cc218e5cec390b1096902`, Gong et al., Interspeech
+  2021, 527 AudioSet labels including `Race car, auto racing`, `Accelerating, revving,
+  vroom`, `Engine`, `Car passing by`, `Tire squeal`, `Music`, `Speech`, `Silence`,
+  `Sine wave`, and `White noise`). AST was selected because AudioSet multi-label
+  **sigmoid** probabilities score each acoustic class independently without forcing
+  out-of-distribution signals (silence/sine/noise) into a softmax winner. Automated
+  AudioSet classification stays explicitly scoped apart from human listening realism
+  (`replaces_human_listening: false`). Also inspected `ComfyUI v0.47.4`
+  `comfy_extras/nodes_minimax_h3.py` (`align_frame_count`: `n % 17 == 5`, `141` valid)
+  and embedded ComfyUI PNG/MP4 prompt graphs (`minimax_h3_video_vae_fp16.safetensors`
+  noted accurately alongside historical `INT8 video VAE` spec) to encode reproducible
+  workflow builders in `examples/colab/live_colab_e2e.py`. A subsequent untruncated
+  `max_tokens=10923` (`3,674` completion tokens) 6-frame review on T4 HighMem
+  (`t4_highmem_7604e08_e2e.json`) superseded the earlier `max_tokens=640`-truncated
+  smoke note and flagged progressive warping/wing detachment peaking at frame 140
+  (`visual_quality_passed_cleanly=false`).
+- **Colab cgroup hierarchy, `USER_HZ` polling, & `Hermes v0.23.6` `PersistenceStore`:**
+  Live T4 runs on `7604e08` documented three container/upstream interfaces:
+  (1) `strata-engine 0.1.73` `FileExpertSource` rejects pinned `--resident-experts`
+  when `/proc/self/cgroup` reports `/../../jupyter-children`, falling back to OS
+  page-cache `--mmap-experts` (on `50.99 GiB` T4 HighMem, Linux page cache still
+  reaches `99%` EWMA hits and `6.0 tok/s` avg / `8.9 tok/s` peak vs `0.4 tok/s` on
+  `12.67 GiB` T4 Standard); (2) at `sample_interval_s=0.15 s` with Linux `USER_HZ=100`,
+  a single `10 ms` tick quantizes to `0.0667 cores > 0.05`, requiring a ~`1.0 s`
+  per-PID rolling CPU window with a single-jiffy sub-second guard plus `/datalab/`
+  supervisor path matching (without blindly excluding `colab_kernel_launcher`); and
+  (3) `NousResearch/hermes-agent v0.23.6` replaces deprecated `hermes_state.SessionDB`
+  (removed in `v0.27.0`) with `persistence_assembly.profile_scope(home=...)`,
+  `open_persistence(scope)`, and `@contextmanager open_persistence_reader(target)`
+  exposing repository protocols (`lineage.resolve_resume_target`,
+  `messages.read_conversation` / `messages.append`, and
+  `coordination.try_acquire_turn_lease` / `release_turn_lease`). See the
   [Colab evidence ledger](evidence.md#google-colab-t4-and-l4-verification--8-december-2026).

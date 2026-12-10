@@ -1,0 +1,95 @@
+{
+  "schema": "adaptive.colab.real-mp4-sync-probe.v1",
+  "evidence_tier": "real_media_technical_validation",
+  "recorded_date": "2026-12-08",
+  "source_clip": "minimax_h3_v0474_20step_141f.mp4",
+  "source_clip_sha256": "0289b27015e287bd4330307f66ef1ef4c461ccdb5d9639e981142834fb0ad9d7",
+  "probes": {
+    "valid_v0474_20step_141f": {
+      "filename": "minimax_h3_v0474_20step_141f.mp4",
+      "sha256": "0289b27015e287bd4330307f66ef1ef4c461ccdb5d9639e981142834fb0ad9d7",
+      "passed": true,
+      "errors": [],
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -14.003422089315688,
+          "peak_dbfs": -7.0421925868293265
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "faulty_timestamp_offset_0p5s": {
+      "filename": "faulty_timestamp_offset.mp4",
+      "sha256": "bf4c8eee260f73be38ce9150ff7b0005ca24dc36cec56d6c637fa0e0c2e18941",
+      "passed": false,
+      "errors": [
+        "timestamp_offset_exceeded:0.4680s"
+      ],
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.468,
+          "duration_s": 5.907,
+          "overall_rms_dbfs": -14.026960489725312,
+          "peak_dbfs": -7.0421925868293265
+        },
+        "timestamp_start_delta_s": 0.468,
+        "stream_duration_delta_s": 0.03200000000000003,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 0.0,
+        "content_av_onset_delta_s": 0.041666666666666664
+      }
+    },
+    "faulty_content_delayed_audio_1p5s_valid_timestamps": {
+      "filename": "faulty_content_delayed_audio.mp4",
+      "sha256": "8a2f3c104c323b0a849ae57d96bc63e0b24182b2c5c27c3422e4853495a5c70d",
+      "passed": false,
+      "errors": [
+        "content_av_onset_mismatch:video=0.042s,audio=1.500s,delta=1.458s"
+      ],
+      "checks": {
+        "video": {
+          "width": 960,
+          "height": 544,
+          "frames": 141,
+          "fps": 24.0,
+          "start_time_s": 0.0,
+          "duration_s": 5.875
+        },
+        "audio": {
+          "start_time_s": 0.0,
+          "duration_s": 5.875,
+          "overall_rms_dbfs": -15.674313544475156,
+          "peak_dbfs": -7.052932851540873
+        },
+        "timestamp_start_delta_s": 0.0,
+        "stream_duration_delta_s": 0.0,
+        "video_onset_s": 0.041666666666666664,
+        "audio_onset_s": 1.5,
+        "content_av_onset_delta_s": 1.4583333333333333
+      }
+    }
+  },
+  "all_expected_outcomes_matched": true
+}

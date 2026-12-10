@@ -40,6 +40,8 @@ DEFAULT_SUPERVISOR_DAEMONS: frozenset[str] = frozenset(
     }
 )
 
+DEFAULT_SUPERVISOR_PATH_PREFIXES: tuple[str, ...] = ("/datalab/",)
+
 
 class LinuxDeltas:
     """Pure-Python host & foreground CPU window deltas.
@@ -209,10 +211,15 @@ def is_supervisor_process(
     """Return True if process matches a known idle Colab/Jupyter supervisor daemon."""
     if comm in supervisor_names:
         return True
+    match_datalab_prefix = "datalab" in supervisor_names
     tokens = cmdline.split() if isinstance(cmdline, str) else list(cmdline)
     for tok in tokens:
         if not tok or tok.startswith("-"):
             continue
+        if match_datalab_prefix:
+            norm = tok.replace("\\", "/")
+            if any(norm.startswith(prefix) for prefix in DEFAULT_SUPERVISOR_PATH_PREFIXES):
+                return True
         base = os.path.basename(tok)
         if base in supervisor_names:
             return True
@@ -276,6 +283,7 @@ class LinuxActivityReader:
         self.cpu_activity_floor = float(cpu_activity_floor)
         self.deltas = LinuxDeltas()
         self._proc_cpu_prev: dict[tuple[int, int], tuple[float, int]] = {}
+        self._proc_cpu_history: dict[tuple[int, int], deque[tuple[float, int]]] = {}
         start_now = float(self._clock())
         self._last_activity_s = start_now - max(0.0, float(initial_idle_s))
 
@@ -429,24 +437,49 @@ class LinuxActivityReader:
         ext_gpu_set = set(gpu_dict["external_compute_pids"]) | set(gpu_dict["external_graphics_pids"])
         contenders: list[tuple[int, float, int, ProcStat]] = []
         active_keys: set[tuple[int, int]] = set()
+        one_tick_100ns = max(1, self._ticks_to_100ns(1))
         for pid, st in proc_stats.items():
             if _is_excluded(pid):
                 continue
             ident = (pid, max(1, st.starttime_ticks))
             active_keys.add(ident)
             cpu_100ns = self._ticks_to_100ns(st.utime_ticks + st.stime_ticks)
-            prev = self._proc_cpu_prev.get(ident)
+            hist = self._proc_cpu_history.get(ident)
+            if hist is None:
+                hist = deque(maxlen=self.deltas.CPU_MAX_SAMPLES)
+                self._proc_cpu_history[ident] = hist
+            elif hist and (
+                now < hist[-1][0]
+                or cpu_100ns < hist[-1][1]
+                or (now - hist[-1][0]) > self.deltas.CPU_MAX_GAP_S * 4
+            ):
+                hist.clear()
+            hist.append((now, cpu_100ns))
+            while len(hist) > 2 and (now - hist[0][0]) > self.deltas.CPU_MAX_SPAN_S:
+                hist.popleft()
             rate = 0.0
-            if prev is not None and now > prev[0] and cpu_100ns >= prev[1]:
-                rate = (cpu_100ns - prev[1]) / 10_000_000 / (now - prev[0])
+            if len(hist) >= 2:
+                ref_t, ref_cpu = hist[0]
+                span = now - ref_t
+                delta_cpu = cpu_100ns - ref_cpu
+                if span > 0 and delta_cpu >= 0:
+                    # Guard Linux USER_HZ single-jiffy rounding noise on sub-second polling intervals
+                    # (e.g., one 10 ms tick over 0.15 s would otherwise read as 0.0667 cores > 0.05).
+                    if span < self.deltas.CPU_WINDOW_S and delta_cpu <= one_tick_100ns:
+                        rate = 0.0
+                    else:
+                        rate = delta_cpu / 10_000_000 / span
             self._proc_cpu_prev[ident] = (now, cpu_100ns)
             is_gpu = 1 if pid in ext_gpu_set else 0
             contenders.append((is_gpu, rate, cpu_100ns, st))
 
-        # Prune stale PID entries from _proc_cpu_prev to keep memory bounded.
+        # Prune stale PID entries from _proc_cpu_prev / _proc_cpu_history to keep memory bounded.
         for stale in list(self._proc_cpu_prev):
             if stale not in active_keys:
                 del self._proc_cpu_prev[stale]
+        for stale in list(self._proc_cpu_history):
+            if stale not in active_keys:
+                del self._proc_cpu_history[stale]
 
         contenders.sort(key=lambda item: (item[0], item[1], item[2], -item[3].pid), reverse=True)
 

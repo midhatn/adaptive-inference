@@ -304,6 +304,80 @@ class LinuxActivityReaderTests(unittest.TestCase):
             self.assertFalse(policy.observe(warming_sample, now[0]))
             self.assertEqual(policy.reason, "activity_cpu_warming")
 
+    def test_colab_datalab_supervisors_and_single_jiffy_015s_poll_guard(self):
+        self.assertTrue(
+            is_supervisor_process("node", ["/tools/node/bin/node", "/datalab/web/app.js"])
+        )
+        self.assertTrue(
+            is_supervisor_process("run.sh", ["/bin/bash", "-e", "/datalab/run.sh"])
+        )
+        # Custom supervisor_names without "datalab" disables the /datalab/ prefix match
+        self.assertFalse(
+            is_supervisor_process(
+                "node",
+                ["/tools/node/bin/node", "/datalab/web/app.js"],
+                supervisor_names=frozenset(),
+            )
+        )
+        # User notebook kernel must NOT be excluded blindly so active cells still take priority
+        self.assertFalse(
+            is_supervisor_process("python3", ["/usr/bin/python3", "-m", "colab_kernel_launcher"])
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proc, cg = self._setup_proc(root)
+            now = [200.0]
+            host_pid, host_pgid = 100, 100
+            self._write_pid(
+                proc, host_pid, "python3", pgid=host_pgid, utime=10, stime=0, starttime=10,
+                cmdline=["python3", "-m", "colab_host"],
+            )
+            self._write_pid(
+                proc, 6, "node", pgid=6, utime=100, stime=0, starttime=6,
+                cmdline=["/tools/node/bin/node", "/datalab/web/app.js"],
+            )
+            kernel_utime = 50
+            self._write_pid(
+                proc, 483, "python3", pgid=483, utime=kernel_utime, stime=0, starttime=483,
+                cmdline=["/usr/bin/python3", "-m", "colab_kernel_launcher"],
+            )
+            reader = LinuxActivityReader(
+                proc_root=proc,
+                cgroup_root=cg,
+                nvml_reader=None,
+                host_pid=host_pid,
+                host_pgid=host_pgid,
+                clock=lambda: now[0],
+                clk_tck=100,
+                initial_idle_s=10.0,
+            )
+            reader.sample()
+            # Poll at ColabHost default 0.15s interval; inject single 10 ms jiffy on idle kernel
+            # every 1.2s (would be 0.0667 cores on a raw 0.15s delta, < 0.01 cores over 1.0s).
+            for step in range(1, 20):
+                now[0] += 0.15
+                if step in (2, 11):
+                    kernel_utime += 1
+                self._write_pid(
+                    proc, 483, "python3", pgid=483, utime=kernel_utime, stime=0, starttime=483,
+                    cmdline=["/usr/bin/python3", "-m", "colab_kernel_launcher"],
+                )
+                sample = reader.sample()
+                self.assertGreater(sample["session_input_idle_s"], 10.0)
+                self.assertEqual(sample["foreground"]["pid"], host_pid)
+
+            # A genuine multi-tick CPU burst in colab_kernel_launcher immediately resets idle
+            now[0] += 0.15
+            kernel_utime += 12  # 0.12s CPU inside 0.15s = 0.8 cores
+            self._write_pid(
+                proc, 483, "python3", pgid=483, utime=kernel_utime, stime=0, starttime=483,
+                cmdline=["/usr/bin/python3", "-m", "colab_kernel_launcher"],
+            )
+            burst = reader.sample()
+            self.assertEqual(burst["session_input_idle_s"], 0.0)
+            self.assertEqual(burst["foreground"]["pid"], 483)
+
 
 class ColabContentionPolicyTests(unittest.TestCase):
     def _sample(

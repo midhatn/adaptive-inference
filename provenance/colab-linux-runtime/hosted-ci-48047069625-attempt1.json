@@ -1,0 +1,73 @@
+{
+  "schema": "adaptive.colab-linux-runtime.hosted-ci-failure.v1",
+  "recorded_date": "2026-12-08",
+  "branch": "main",
+  "source_commit": "e1ef49786faa5bbae3d4195d8c68be8c8400a8b5",
+  "pr_merged": {
+    "number": 43,
+    "head_commit": "7604e08c60956070f0252871c7180c621d4593af",
+    "tree_sha": "3d28ab41d2f25d0550ac57fd48f5a86af12e5555",
+    "pre_merge_push_run_id": 48041876741,
+    "pre_merge_pull_request_run_id": 48041887553,
+    "pre_merge_all_14_jobs_passed": true
+  },
+  "original_run": {
+    "id": 48047069625,
+    "attempt": 1,
+    "event": "push",
+    "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48047069625/attempts/1",
+    "status": "completed",
+    "conclusion": "failure"
+  },
+  "all_original_jobs_passed": false,
+  "original_runs_not_rerun": false,
+  "failed_job": {
+    "name": "portable (windows-latest, 3.12)",
+    "job_id": 147410863892,
+    "conclusion": "failure",
+    "duration_s": 405,
+    "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48047069625/job/147410863892",
+    "failing_test": "tests/test_continuation_host.py:319 HostTests.test_transport_continue_preserves_live_intent_and_duplicate_does_not_launch",
+    "configured_timeout_s": 30,
+    "artifact_name": "continuation-children-windows-latest-py3.12",
+    "artifact_id": 16162700278,
+    "artifact_sha256": "6845613f876841143c1f84b09a6e69b58bb66e524dd53806255b514231b05d81",
+    "timeout_observation_summary": {
+      "async_setup_duration_s": 1.766,
+      "original_worker_pid": 7000,
+      "original_worker_launched_monotonic": 484.234,
+      "continuation_worker_pid": 1304,
+      "continuation_worker_launched_monotonic": 488.953,
+      "before_teardown_monotonic": 518.562,
+      "before_teardown_phase": "running",
+      "before_teardown_stack": "src/adaptive_inference/desktop/control_transport.py:528 _apply_continue",
+      "after_join_monotonic": 518.89,
+      "continuation_cleanup_verified": true,
+      "service_stopped": true,
+      "controlled": true,
+      "provider_calls": 0
+    },
+    "note": "Untouched predecessor desktop continuation test/module; continuation_timeout_s (30 s) was NOT weakened. Same test passed on 7/8 hosted Windows runs across 70f4ae6, 7604e08, and e1ef497 attempt 1."
+  },
+  "attempt_1_passing_jobs": [
+    {"name": "offline-source", "job_id": 147410863707, "conclusion": "success", "duration_label": "00m32s"},
+    {"name": "portable (ubuntu-latest, 3.11)", "job_id": 147410864168, "conclusion": "success", "duration_label": "21m07s"},
+    {"name": "portable (ubuntu-latest, 3.12)", "job_id": 147410864334, "conclusion": "success", "duration_label": "13m52s"},
+    {"name": "portable (macos-latest, 3.11)", "job_id": 147410864066, "conclusion": "success", "duration_label": "17m23s"},
+    {"name": "portable (macos-latest, 3.12)", "job_id": 147410864054, "conclusion": "success", "duration_label": "18m42s"},
+    {"name": "portable (windows-latest, 3.11)", "job_id": 147410864240, "conclusion": "success", "duration_label": "29m39s"}
+  ],
+  "failed_job_rerun": {
+    "attempt": 2,
+    "url": "https://github.com/midhatn/adaptive-inference/actions/runs/48047069625",
+    "conclusion": "success",
+    "rerun_job_name": "portable (windows-latest, 3.12)",
+    "rerun_job_id": 147429081015,
+    "rerun_job_duration_label": "29m09s",
+    "all_7_jobs_passed_on_attempt_2": true
+  },
+  "limits": [
+    "Attempt 1 failure (job 147410863892) is retained verbatim and not erased by the passing attempt 2 rerun.",
+    "Observed transient Windows runner scheduling slowdown; root cause is reported as observation without modifying sealed desktop continuation timeout budgets."
+  ]
+}

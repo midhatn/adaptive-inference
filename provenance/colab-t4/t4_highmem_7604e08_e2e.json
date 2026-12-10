@@ -1,0 +1,1548 @@
+{
+  "schema": "adaptive.colab.t4-highmem-e2e.v1",
+  "generated_at_utc": "2026-12-08T12:55:13Z",
+  "evidence_tier": "live_hardware_end_to_end",
+  "simulated_mock_adapter": false,
+  "scripted_llm_replies": false,
+  "cos_used": false,
+  "source_identity": {
+    "branch": "feat/colab-t4-l4-always-on",
+    "commit": "7604e08c60956070f0252871c7180c621d4593af",
+    "wheel_filename": "adaptive_inference-0.4.0a1-py3-none-any.whl",
+    "wheel_sha256": "116e04e7eb5abc2eb6aa54e22a636a3e8d0ce37e7936c5945f5ebfd472fca710",
+    "wheel_verification": {
+      "package": "adaptive-inference",
+      "version": "0.4.0a1",
+      "regular_wheel": true,
+      "virtualenv_active": true,
+      "package_root": "/content/ai_venv/lib/python3.13/site-packages/adaptive_inference",
+      "dependencies": {
+        "aiohttp": "3.14.5",
+        "psutil": "7.2.2"
+      },
+      "verified_file_count": 87
+    }
+  },
+  "runtime_identity": {
+    "accelerator": "Tesla T4",
+    "shape": "SHAPE_HIGHMEM",
+    "driver_version": "580.82.07",
+    "cuda_version": "13.0",
+    "compute_cap": "7.5",
+    "vram_total_mib": 15360.0,
+    "ram_total_bytes": 54750392320,
+    "ram_total_gib": 50.99,
+    "swap_total_bytes": 0,
+    "swapless": true,
+    "cpu_logical_count": 8,
+    "cpu_physical_cores": 4,
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "disk_total_gib": 235.68,
+    "disk_free_after_model_and_pack_gib": 153.67,
+    "python_version": "3.13.16",
+    "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+    "host_boot": {
+      "source": "linux-proc-boot_id-btime.v1",
+      "boot_id": "220ccebd-7883-4237-b542-5e81162b544f",
+      "btime": 1796727360,
+      "hostname": "cb73de5087cb",
+      "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+      "cgroup": "/../../jupyter-children"
+    },
+    "proc_meminfo_post_close": {
+      "MemTotal": "53467180 kB",
+      "MemFree": "7866376 kB",
+      "MemAvailable": "51869176 kB",
+      "Buffers": "37048 kB",
+      "Cached": "44110768 kB",
+      "SwapCached": "0 kB",
+      "Active": "39419396 kB",
+      "Inactive": "5324884 kB",
+      "Active(anon)": "1848 kB",
+      "Inactive(anon)": "597424 kB"
+    }
+  },
+  "software_pins": {
+    "strata_release_tag": "v0.2.29",
+    "strata_release_commit_short": "3f72fa282604",
+    "strata_control_version": "0.1.77",
+    "strata_control_commit": "c6957016d3345de2c4e1c8121cbf5f11dc6e0250",
+    "strata_control_tar_sha256": "211d41214fe31399e2e84acf320ce56c974bf5eb5c000853a5e55165f6c9bc82",
+    "strata_engine_version": "0.1.73",
+    "strata_engine_variant": "cuda13",
+    "strata_engine_build_id": "5fc48465d8f7+cuda13.0",
+    "strata_engine_tar_sha256": "cb26b74a4e62b0f820e600e3dad0d30d33bb69f8de0f2ad3916f9c882cee41a2"
+  },
+  "model_contract": {
+    "repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+    "quantization": "IQ3_S",
+    "shards": [
+      {
+        "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+        "bytes": 54817524224
+      },
+      {
+        "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+        "bytes": 28800138432
+      }
+    ],
+    "mmproj": {
+      "name": "mmproj-Qwen3.8-Flash-Next-BF16.gguf",
+      "bytes": 907543008
+    },
+    "pack_validation": {
+      "pack_dir": "/content/packs/iq3_s",
+      "files": {
+        "dense.bin": 1538035200,
+        "index.txt": 93685,
+        "native_experts.txt": 3304,
+        "conversions.json": 306
+      },
+      "tokenizer_files": 5
+    },
+    "max_context": 65536,
+    "max_tokens": 10923,
+    "reasoning_effort": "high",
+    "reasoning_budget_tokens": 8192,
+    "experimental_speed_projection": false,
+    "ple_io": "direct",
+    "kv_cache": "int8",
+    "vram_elastic": true,
+    "vision_reader": "cpu_strata_vision_8_threads_max_tokens_512"
+  },
+  "experiment_a_highmem_resident_vs_standard_mmap": {
+    "requested_flag": "--resident-experts --vision",
+    "low_ram_t4": false,
+    "effective_expert_tier": "mmap_page_cache_fallback_by_engine",
+    "upstream_engine_fallback_finding": "strata-engine 0.1.73 received --resident-experts cleanly and did not OOM, but FileExpertSource refused pinned resident RAM because Colab's /proc/self/cgroup path is '/../../jupyter-children' ('the process's cgroup path leaves the cgroup mount'), falling back internally to OS page-cache --mmap-experts (0.0 GiB copied RAM copy, 40.0 GiB file tier against 44.5 GiB available for OS page cache). Unlike T4 Standard (7.349 GiB avail RAM -> severe SSD thrashing at 0.4 tok/s), T4 HighMem holds up to 99% of decode expert reads in Linux's 44.5 GiB OS page cache.",
+    "engine_warning_lines": [
+      "strata generate: the resident RAM mode cannot resize the expert cache, so the picture reader's 2048 MiB stay in the reserve (700 MiB asked)",
+      "strata generate: WARNING: the resident RAM mode does not fit (FileExpertSource: cannot determine available memory for the resident-memory safety check (the process's cgroup path leaves the cgroup mount); FileExpertSource: cannot determine available memory for --resident-budget-gib (the process's cgroup path leaves the cgroup mount)); the experts the GPU does not hold are read from the model folder through the OS file cache (--mmap-experts), which is slower when the RAM cannot keep them",
+      "strata generate: WARNING: --ple-io direct measures slow here (2212 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (2116 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (2155 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (4223 rows/s, about 17 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (6234 rows/s, about 26 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (2219 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (2128 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table",
+      "strata generate: WARNING: --ple-io direct measures slow here (2200 rows/s, about 9 MB/s of random 4 KiB reads): a prompt can spend minutes reading layer 1 and trip the stall watchdog (#1425, #1629). --ple-io mmap was 40-100x faster on some DRAM-less NVMe drives but 7x slower on a SATA SSD (#2040), so it is not chosen for you; --ple-io ram needs the RAM for the table"
+    ],
+    "startup_attempts": [
+      {
+        "mode": "resident",
+        "low_ram_t4": false,
+        "succeeded": true,
+        "load_s": 20.049
+      }
+    ],
+    "owner_id": "strata-6d8347d8a60340be99bd27c1b3a39c95",
+    "load_s_warm_page_cache": 20.049,
+    "prior_load_observations_s": {
+      "first_cold_load_before_daemon_fix": 65.0,
+      "second_load_before_model_id_fix": 31.471,
+      "fresh_reload_after_cache_drop_exp_c": 82.97,
+      "soak_cycle1_resume_s": 83.508,
+      "soak_cycle2_resume_s": 83.773
+    },
+    "pre_load": {
+      "available_ram_gib": 49.227,
+      "total_ram_gib": 50.99,
+      "vram_used_mib": 447.3125,
+      "vram_free_mib": 14912.6875
+    },
+    "post_load": {
+      "available_ram_gib": 42.513,
+      "vram_used_mib": 13308.1875,
+      "vram_free_mib": 2051.8125,
+      "gpu_expert_cache_slots": 3599,
+      "gpu_expert_cache_mib": 7046,
+      "startup_vision_reserve_mib": 2048,
+      "owned_rss": [
+        {
+          "pid": 10124,
+          "pgid": 10124,
+          "comm": "python3.12",
+          "vm_rss_mib": 194.88
+        },
+        {
+          "pid": 10138,
+          "pgid": 10138,
+          "comm": "strata-vision",
+          "vm_rss_mib": 1052.5
+        },
+        {
+          "pid": 10165,
+          "pgid": 10165,
+          "comm": "strata-host",
+          "vm_rss_mib": 14850.41
+        }
+      ]
+    },
+    "tier1_vram": {
+      "shrink_s": 0.0044,
+      "shrink": {
+        "tier": "tier1_elastic_vram_shrink",
+        "applied": true,
+        "reserve_mib": 1400,
+        "device": 0,
+        "observed_free_mib": 2051.8125,
+        "observed_used_mib": 13308.1875,
+        "engine_response": {
+          "status": "ok",
+          "reserve_mib": 1400,
+          "expert_slots": 3599,
+          "expert_slots_full": 3599,
+          "expert_cache_mib": 7046,
+          "expert_cache_full_mib": 7045,
+          "vram_free_mib": 2051,
+          "prompt_chunk": 8192,
+          "cards": "0:7046:2051",
+          "device": 0,
+          "vram_free_on_device_mib": 2051,
+          "per_device": {
+            "0": {
+              "mapped_mib": 7046,
+              "free_mib": 2051
+            }
+          }
+        },
+        "stopped": false,
+        "released": false,
+        "port_free": false,
+        "confirmed_process_exits": 0
+      },
+      "restore_s": 0.0032,
+      "restore": {
+        "tier": "tier1_elastic_vram_restore",
+        "applied": true,
+        "reserve_mib": 0,
+        "device": 0,
+        "observed_free_mib": 2051.8125,
+        "observed_used_mib": 13308.1875,
+        "engine_response": {
+          "status": "ok",
+          "reserve_mib": 0,
+          "expert_slots": 3599,
+          "expert_slots_full": 3599,
+          "expert_cache_mib": 7046,
+          "expert_cache_full_mib": 7045,
+          "vram_free_mib": 2051,
+          "prompt_chunk": 8192,
+          "cards": "0:7046:2051",
+          "device": 0,
+          "vram_free_on_device_mib": 2051,
+          "per_device": {
+            "0": {
+              "mapped_mib": 7046,
+              "free_mib": 2051
+            }
+          }
+        },
+        "stopped": false,
+        "released": false,
+        "port_free": false,
+        "confirmed_process_exits": 0
+      },
+      "active_shrink_3000_s": 0.5331,
+      "active_shrink_3000": {
+        "tier": "tier1_elastic_vram_shrink",
+        "applied": true,
+        "reserve_mib": 3000,
+        "device": 0,
+        "observed_free_mib": 3465.8125,
+        "observed_used_mib": 11894.1875,
+        "engine_response": {
+          "status": "ok",
+          "reserve_mib": 3559,
+          "expert_slots": 2870,
+          "expert_slots_full": 3599,
+          "expert_cache_mib": 5632,
+          "expert_cache_full_mib": 7045,
+          "vram_free_mib": 3465,
+          "prompt_chunk": 8192,
+          "cards": "0:5632:3465",
+          "device": 0,
+          "vram_free_on_device_mib": 3465,
+          "per_device": {
+            "0": {
+              "mapped_mib": 5632,
+              "free_mib": 3465
+            }
+          }
+        },
+        "stopped": false,
+        "released": false,
+        "port_free": false,
+        "confirmed_process_exits": 0,
+        "requested_reserve_mib": 3559
+      },
+      "active_restore_3000_s": 0.6392,
+      "active_restore_3000": {
+        "tier": "tier1_elastic_vram_restore",
+        "applied": true,
+        "reserve_mib": 0,
+        "device": 0,
+        "observed_free_mib": 2051.8125,
+        "observed_used_mib": 13308.1875,
+        "engine_response": {
+          "status": "ok",
+          "reserve_mib": 0,
+          "expert_slots": 3599,
+          "expert_slots_full": 3599,
+          "expert_cache_mib": 7046,
+          "expert_cache_full_mib": 7045,
+          "vram_free_mib": 2051,
+          "prompt_chunk": 8192,
+          "cards": "0:7046:2051",
+          "device": 0,
+          "vram_free_on_device_mib": 2051,
+          "per_device": {
+            "0": {
+              "mapped_mib": 7046,
+              "free_mib": 2051
+            }
+          }
+        },
+        "stopped": false,
+        "released": false,
+        "port_free": false,
+        "confirmed_process_exits": 0
+      }
+    },
+    "cold_prompt": {
+      "status": 200,
+      "elapsed_s": 165.196,
+      "finish_reason": "stop",
+      "content": "T4_HIGHMEM_COLD_OK\n2+2=4.",
+      "usage": {
+        "prompt_tokens": 81,
+        "completion_tokens": 141,
+        "total_tokens": 222,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 125
+        }
+      },
+      "available_ram_gib_after": 42.548,
+      "engine_metrics": {
+        "prompt_tokens": 81,
+        "prompt_ms": 57856.3,
+        "prefill_tok_s": 1.4,
+        "completion_tokens": 141,
+        "decode_ms": 107328.0,
+        "decode_tok_s": 1.314,
+        "engine_reported_decode_tok_s": 1.3,
+        "wall_completion_tok_s": 0.854,
+        "drafts_accepted": "27 of 52",
+        "gpu_expert_cache_hit_pct": 55.7,
+        "gpu_expert_cache_hits": 44364,
+        "gpu_expert_cache_lookups": 79680,
+        "page_cache_ewma_pct": 88.0
+      }
+    },
+    "warm_prompt": {
+      "status": 200,
+      "elapsed_s": 90.921,
+      "finish_reason": "stop",
+      "content": "T4_HIGHMEM_WARM_OK\n2, 3, 5, 7, 11",
+      "usage": {
+        "prompt_tokens": 80,
+        "completion_tokens": 152,
+        "total_tokens": 232,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 128
+        }
+      },
+      "available_ram_gib_after": 42.453,
+      "engine_metrics": {
+        "prompt_tokens": 80,
+        "prompt_ms": 23980.6,
+        "prefill_tok_s": 3.3,
+        "completion_tokens": 152,
+        "decode_ms": 66915.3,
+        "decode_tok_s": 2.272,
+        "engine_reported_decode_tok_s": 2.3,
+        "wall_completion_tok_s": 1.672,
+        "drafts_accepted": "0 of 0",
+        "gpu_expert_cache_hit_pct": 62.1,
+        "gpu_expert_cache_hits": 45280,
+        "gpu_expert_cache_lookups": 72960,
+        "page_cache_ewma_pct": 90.0,
+        "page_cache_served_mb": 64594.6,
+        "total_expert_reads_mb": 82140.1
+      }
+    },
+    "t4_standard_baseline_comparison": {
+      "t4_standard_receipt": "provenance/colab-t4/t4_v0229_e2e_result.json",
+      "t4_standard_avail_ram_gib": 7.349,
+      "t4_standard_decode_tok_s": 0.4,
+      "t4_standard_gpu_cache_hit_pct": 61.0,
+      "speedup_cold_decode_vs_t4_standard": 3.29,
+      "speedup_warm_decode_vs_t4_standard": 5.68,
+      "speedup_hot_vision_decode_vs_t4_standard": 15.1,
+      "speedup_peak_window_vs_t4_standard": 22.25
+    }
+  },
+  "experiment_b_full_budget_6frame_vision": {
+    "status": 200,
+    "elapsed_s": 735.896,
+    "finish_reason": "stop",
+    "untruncated_stop": true,
+    "max_tokens_requested": 10923,
+    "reasoning_effort": "high",
+    "reasoning_budget_tokens": 8192,
+    "vision_reader_config": {
+      "gpu": false,
+      "threads": 8,
+      "max_tokens": 512
+    },
+    "inputs": {
+      "reference_image": {
+        "filename": "turbo_q8_v0474.png",
+        "bytes": 1033004,
+        "sha256": "eb55f7aa047f60c84d9720b891dbd269976acab46066ac7ff9f87e956dc4635a",
+        "width": 1024,
+        "height": 576
+      },
+      "contact_sheet_image": {
+        "filename": "contact_sheet_3x2.png",
+        "bytes": 958168,
+        "sha256": "82934b6b2d6200f1e9ac5a8f8a21b350c16e2a711dfbca66b079a07360dd5f57",
+        "frames": [
+          0,
+          28,
+          56,
+          84,
+          112,
+          140
+        ],
+        "width": 1440,
+        "height": 544,
+        "grid": "3x2",
+        "panel_size": "480x272"
+      }
+    },
+    "usage": {
+      "prompt_tokens": 1385,
+      "completion_tokens": 3674,
+      "total_tokens": 5059,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 2257
+      }
+    },
+    "engine_metrics": {
+      "prompt_tokens": 1385,
+      "prompt_ms": 111704.0,
+      "prefill_tok_s": 12.4,
+      "completion_tokens": 3674,
+      "reasoning_tokens": 2257,
+      "final_answer_tokens": 1417,
+      "decode_ms": 608344.0,
+      "decode_tok_s": 6.039,
+      "engine_reported_decode_tok_s": 6.0,
+      "peak_observed_window_tok_s": 8.9,
+      "wall_completion_tok_s": 4.993,
+      "drafts_accepted": "18 of 57",
+      "gpu_expert_cache_hit_pct": 72.2,
+      "gpu_expert_cache_hits": 1287098,
+      "gpu_expert_cache_lookups": 1782240,
+      "page_cache_ewma_pct": 99.0,
+      "page_cache_served_mb": 1081629.2,
+      "storage_read_mb": 135089.8,
+      "total_expert_reads_mb": 1193628.6
+    },
+    "content_chars": 5640,
+    "reasoning_content_chars": 9375,
+    "content": "## 1. Presence of both cars (reference + frames 0, 28, 56, 84, 112, 140)\n\nBoth vehicles are present in **every** sampled frame and in the reference. The reference shows a red open‑wheel car (left) and a blue open‑wheel car (right) on grey asphalt. Frame 0 keeps the red‑left / blue‑right pairing (though the camera angle and track surface already differ from the reference — see §4). Frames 28, 56, 84, 112 and 140 all contain exactly two cars, red on the left and blue on the right, in side/three‑quarter profile. There is no frame in which a car disappears, duplicates, or swaps sides. **Presence: PASS.**\n\n## 2. Identity preservation (livery, wings, helmets, logos/text)\n\n- **Livery:** The red/blue color split is the single most stable attribute — the left car stays red and the right car stays blue through all six frames. This is the only identity cue that survives cleanly.\n- **Front/rear wings:** In the reference and frame 0 both cars have recognizable front and rear wings with endplates. By frames 28–56 the wings begin to flatten into solid red/blue slabs; by 84–112 they are featureless rectangular blocks; in **frame 140** the blue car's rear wing reads as a detached black rectangle floating above the body, and the red car's front wing has largely dissolved. Wing *presence* is maintained, but wing *structure* is not.\n- **Driver helmets:** Reference = red car with a dark helmet + yellow visor, blue car with a white/blue helmet. In the video the helmets degrade into color blobs: the red car's helmet drifts to a **bright yellow blob** (clearly visible in 84, 112, 140), which is a color/identity drift from the reference, while the blue car's helmet stays a pale white blob. Helmet detail (visor, markings) is lost everywhere after frame 0.\n- **Nose/side logos & text:** The reference carries a white nose logo on each car (plus a small crest on the blue nose). In every video frame these become smeared white patches; **no legible text or logo is preserved in any frame.**\n**Identity: PARTIAL / DEGRADED** — only the red/blue livery survives; wings, helmets and logos all lose fidelity, with a notable helmet‑color drift on the red car.\n\n## 3. Temporal / spatial artifacts (all six frames, emphasis on 140)\n\n- **Frame 0:** Relatively clean; wheels are solid, wings defined. Minor softness only.\n- **Frame 28:** First visible melting — the red car's nose and the blue car's cockpit surround smear; wheels gain flat white rims.\n- **Frame 56:** The red car's front‑wheel / nose region begins to **fuse** (the front wheel starts merging into the bodywork); rear wing becomes a red slab.\n- **Frame 84:** Body panel lines vanish; both chassis read as smooth \"melted‑plastic\" blobs; the red rear wing is a flat red block; helmets are yellow/white blobs.\n- **Frame 112:** Heavy texture corruption — bodies are smeared masses, wheels are flat white discs with no tread or rotation blur, the foreground curb is a smeared red/white band rather than discrete blocks.\n- **Frame 140 (worst):** Clear structural collapse. The red car's **front wheel appears fused into the nose** (a white disc embedded inside the red mass), the red body has lost all surface texture, the blue car's rear wing is a **detached black block**, and both cars' wheels are white \"donut\" discs. The background curb is smeared. No genuine checkered‑patch corruption is painted *onto* the cars (the checkered/striped patterns belong to the curbs), but the curb geometry itself warps and smears. Wheel blur is absent — wheels look like static flat discs rather than rotating tires.\n**Artifacts: FAIL** — progressive warping, texture loss, wheel/body fusion, and detached wing geometry, peaking at frame 140.\n\n## 4. Motion consistency (0 → 28 → 56 → 84 → 112 → 140)\n\nThe camera performs a pan from a near‑frontal view (frame 0) to a side‑on tracking view (28 onward), and the **relative ordering and spacing** of the two cars (red left, blue right, blue marginally ahead in profile) is held roughly constant — that part is consistent. However, the apparent \"motion\" is achieved partly by **non‑rigid shape morphing** rather than rigid‑body translation: the chassis silhouettes stretch, melt and re‑form between frames, so the cars do not read as the same rigid objects moving through space. Track/curb geometry is also inconsistent — the reference's plain grey asphalt is replaced by a curved curb in frame 0, and the foreground curb in 28/56/84/112/140 changes orientation and smears into a flat striped band, indicating an unstable ground plane. The reference composition is **not** reproduced at frame 0 (different angle and surface), so the video does not begin on the keyframe.\n**Motion: PARTIAL** — global layout/spacing is stable, but per‑object rigidity and ground‑plane geometry are not.\n\n## 5. Overall visual quality verdict\n\n**Material defects present — does NOT pass cleanly (no unconditional pass).**\nThe decisive reason is **progressive structural and texture collapse of both cars**, which is mild by frame 28, obvious by 84–112, and severe in **frame 140**, where the red car's front wheel fuses into its nose, the blue car's rear wing detaches as a black block, wheels become flat white discs with no rotation blur, and helmets drift in color (red car's helmet turning yellow). These are compounded by the total loss of nose/side logos and text and by warped, smeared curb geometry. The only attribute that survives intact is the red‑vs‑blue livery and the two‑car presence. Because the late frames (especially 112 and 140) contain unambiguous warping, wheel/body fusion and texture corruption, the output cannot be granted an unconditional pass.",
+    "memory_before_gib": 42.664,
+    "memory_after_gib": 49.233,
+    "vram_before_free_mib": 2051.8125,
+    "vram_after_free_mib": 14912.6875,
+    "post_request_psi_yield_note": "During the 135 GB page-cache warming read across Exp B, Linux PSI memory_some_avg10 crossed the default 10.0 threshold; ColabHost allowed the in-flight multimodal request to complete with HTTP 200 finish_reason='stop' (zero preemption/loss), then executed a clean Tier-2 yield immediately afterward (freeing VRAM to 14,912.69 MiB) and auto-restored.",
+    "visual_quality_passed_cleanly": false,
+    "verdict_summary": {
+      "presence": "PASS",
+      "identity": "PARTIAL / DEGRADED",
+      "artifacts": "FAIL",
+      "motion": "PARTIAL",
+      "overall": "Material defects present — does NOT pass cleanly (no unconditional pass)"
+    }
+  },
+  "experiment_c_m3_3way_coexistence": {
+    "comparison_table": [
+      {
+        "regime": "no_ai_control",
+        "nvenc_elapsed_s": 1.2557,
+        "nvenc_effective_wall_fps": 238.93,
+        "nvenc_speed_x": 11.25,
+        "cpu_2w_max_elapsed_s": 9.4299
+      },
+      {
+        "regime": "uncontrolled_ai",
+        "nvenc_elapsed_s": 1.5501,
+        "nvenc_effective_wall_fps": 202.82,
+        "nvenc_speed_x": 11.8,
+        "cpu_2w_max_elapsed_s": 10.9276
+      },
+      {
+        "regime": "adaptive_controlled_transition",
+        "nvenc_elapsed_s": 1.1615,
+        "nvenc_effective_wall_fps": 258.29,
+        "nvenc_speed_x": 15.3,
+        "cpu_2w_max_elapsed_s": 9.2523
+      },
+      {
+        "regime": "adaptive_controlled_steady_yielded",
+        "nvenc_elapsed_s": 1.2699,
+        "nvenc_effective_wall_fps": 236.25,
+        "nvenc_speed_x": 10.85,
+        "cpu_2w_max_elapsed_s": 9.5246
+      }
+    ],
+    "interactive_vs_background_deferral": {
+      "interactive_active_when_bg_sent": true,
+      "bg_immediate_status": 503,
+      "bg_immediate_elapsed_s": 0.0019,
+      "bg_immediate_body": {
+        "error": {
+          "type": "adaptive_inference_error",
+          "code": "admission_deferred",
+          "message": "Request was not dispatched; immediate admission is unavailable"
+        },
+        "admission": {
+          "dispatched": false,
+          "gateway_instance": "6c650d9f35c148f5a3d0a89e38cd0a35",
+          "attempt_id": "bg-defer-4c232fa0",
+          "body_sha256": "1a61d0ba6a091f8dce5f056cb745c974341a17cd32221bd6ce3a5ae474d629b9"
+        }
+      },
+      "scheduler_deferred_before": 0,
+      "scheduler_deferred_after": 1,
+      "deferred_incremented": true,
+      "fg_status": 200,
+      "fg_elapsed_s": 62.6964,
+      "fg_finish_reason": "stop",
+      "fg_usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 27,
+        "total_tokens": 87,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 22
+        }
+      }
+    },
+    "regimes": {
+      "no_ai_control": {
+        "regime": "no_ai_control",
+        "gpu_preflight": "Tesla T4, 580.82.07, 15360 MiB, 0 MiB, 14913 MiB, 0 %",
+        "compute_apps_preflight": "",
+        "warmup": {
+          "tag": "no_ai_warmup",
+          "ffmpeg_nvenc": {
+            "rc": 0,
+            "pgid": 4058,
+            "external_pgid_distinct": true,
+            "elapsed_s": 1.7707,
+            "frames": 300,
+            "reported_fps": 0.0,
+            "effective_wall_fps": 169.43,
+            "speed_x": 10.2,
+            "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   23 fps=0.0 q=31.0 size=N/A time=00:00:00.66 bitrate=N/A speed=1.33x    \n[out#0/null @ 0x571a2ed69dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=10.2x    \n"
+          },
+          "cpu_pulse_2w": {
+            "workers": 2,
+            "iterations_per_worker": 60000000,
+            "pgids": [
+              4059,
+              4060
+            ],
+            "external_pgids_distinct": true,
+            "worker_elapsed_s": [
+              8.7885,
+              8.6083
+            ],
+            "mean_worker_elapsed_s": 8.6984,
+            "max_worker_elapsed_s": 8.7885,
+            "rcs": [
+              0,
+              0
+            ]
+          },
+          "combined_wall_s": 8.8441
+        },
+        "trials": [
+          {
+            "tag": "no_ai_control_1",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 4126,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.2495,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "effective_wall_fps": 240.1,
+              "speed_x": 11.2,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   61 fps=0.0 q=28.0 size=N/A time=00:00:01.93 bitrate=N/A speed=3.86x    \n[out#0/null @ 0x5cb570054dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=11.2x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                4127,
+                4128
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                9.4458,
+                8.9218
+              ],
+              "mean_worker_elapsed_s": 9.1838,
+              "max_worker_elapsed_s": 9.4458,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 9.505
+          },
+          {
+            "tag": "no_ai_control_2",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 4201,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.2618,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "effective_wall_fps": 237.76,
+              "speed_x": 11.3,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   70 fps=0.0 q=31.0 size=N/A time=00:00:02.23 bitrate=N/A speed=4.46x    \n[out#0/null @ 0x5be77270ddc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=11.3x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                4202,
+                4203
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                9.0028,
+                9.414
+              ],
+              "mean_worker_elapsed_s": 9.2084,
+              "max_worker_elapsed_s": 9.414,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 9.4714
+          }
+        ],
+        "mean_nvenc_elapsed_s": 1.2557,
+        "mean_nvenc_reported_fps": 0.0,
+        "mean_nvenc_effective_wall_fps": 238.93,
+        "mean_cpu_max_elapsed_s": 9.4299
+      },
+      "uncontrolled_ai": {
+        "regime": "uncontrolled_ai",
+        "policy_bypassed": true,
+        "gpu_active_before_trials": {
+          "device_index": 0,
+          "name": "Tesla T4",
+          "total_bytes": 16106127360,
+          "used_bytes": 13954646016,
+          "free_bytes": 2151481344,
+          "total_mib": 15360.0,
+          "used_mib": 13308.1875,
+          "free_mib": 2051.8125,
+          "gpu_util_pct": 1,
+          "mem_util_pct": 0,
+          "compute_pids": [
+            42679
+          ],
+          "graphics_pids": [],
+          "compute_process_memory_bytes": {
+            "42679": 13480493056
+          },
+          "graphics_process_memory_bytes": {},
+          "sampled_at": 5404.885521813
+        },
+        "background_request_result": {
+          "tag": "uncontrolled_bg",
+          "status": 200,
+          "elapsed_s": 135.7077,
+          "usage": {
+            "prompt_tokens": 75,
+            "completion_tokens": 370,
+            "total_tokens": 445,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 256
+            }
+          },
+          "finish_reason": "stop"
+        },
+        "trials": [
+          {
+            "tag": "uncontrolled_ai_1",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 44986,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.8817,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "speed_x": 12.2,
+              "encode_fps_from_speed": 366.0,
+              "effective_wall_fps": 159.43,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=  100 fps=0.0 q=34.0 size=N/A time=00:00:03.23 bitrate=N/A speed=6.44x    \n[out#0/null @ 0x55db09c0fdc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=12.2x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                44987,
+                44988
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                9.3482,
+                10.926
+              ],
+              "mean_worker_elapsed_s": 10.1371,
+              "max_worker_elapsed_s": 10.926,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 11.0666,
+            "bg_inference_active_at_start": true,
+            "bg_inference_active_at_end": true,
+            "strata_state": "ready"
+          },
+          {
+            "tag": "uncontrolled_ai_2",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 45062,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.2185,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "speed_x": 11.4,
+              "encode_fps_from_speed": 342.0,
+              "effective_wall_fps": 246.21,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   79 fps=0.0 q=33.0 size=N/A time=00:00:02.53 bitrate=N/A speed=5.05x    \n[out#0/null @ 0x5d0384cd5dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=11.4x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                45063,
+                45064
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                10.9293,
+                9.9897
+              ],
+              "mean_worker_elapsed_s": 10.4595,
+              "max_worker_elapsed_s": 10.9293,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 10.9885,
+            "bg_inference_active_at_start": true,
+            "bg_inference_active_at_end": true,
+            "strata_state": "ready"
+          }
+        ],
+        "mean_nvenc_elapsed_s": 1.5501,
+        "mean_nvenc_effective_wall_fps": 202.82,
+        "mean_nvenc_speed_x": 11.8,
+        "mean_cpu_max_elapsed_s": 10.9276
+      },
+      "adaptive_controlled": {
+        "regime": "adaptive_controlled",
+        "recovery_s": 5.0,
+        "owner_before_yield": "strata-69041256bca246a5b7dd5b509db02432",
+        "owner_after_resume": "strata-9635f08267ee490081a56de6b2e92b2d",
+        "distinct_owner": true,
+        "time_to_park_s": 9.341,
+        "park_wait_after_trial1_s": 0.0,
+        "parked_vram_used_mib": 447.3125,
+        "parked_vram_free_mib": 14912.6875,
+        "parked_ram_available_gib": 49.407,
+        "parked_port_free": true,
+        "parked_owned_pgids": [],
+        "bg_immediate_while_parked": {
+          "status": 503,
+          "elapsed_s": 0.0018,
+          "body": {
+            "error": {
+              "type": "adaptive_inference_error",
+              "code": "admission_deferred",
+              "message": "Request was not dispatched; immediate admission is unavailable"
+            },
+            "admission": {
+              "dispatched": false,
+              "gateway_instance": "6c650d9f35c148f5a3d0a89e38cd0a35",
+              "attempt_id": "bg-parked-bde8ef30",
+              "body_sha256": "1a61d0ba6a091f8dce5f056cb745c974341a17cd32221bd6ce3a5ae474d629b9"
+            }
+          }
+        },
+        "resume_elapsed_s": 90.281,
+        "release_proofs": [
+          {
+            "owner_id": "strata-69041256bca246a5b7dd5b509db02432",
+            "released": true,
+            "cleanup_confirmed": true,
+            "retained_processes": 1,
+            "confirmed_process_exits": 1,
+            "port_free": true,
+            "handles": [
+              {
+                "pid": 42613,
+                "pgid": 42613,
+                "starttime_ticks": 523070,
+                "exited": true,
+                "returncode": 0,
+                "sigterm_sent": true,
+                "sigkill_sent": false,
+                "remaining_pgid_pids": [],
+                "pidfd_exited": true
+              }
+            ],
+            "descendant_pgids": [
+              42628,
+              42679
+            ],
+            "remaining_pgid_pids": [],
+            "remaining_cgroup_pids": [],
+            "scope": "Tier-2 full PGID termination and port release verified"
+          }
+        ],
+        "state_trace": [
+          {
+            "t_s": 0.0,
+            "controller_state": "ready",
+            "policy_reason": "foreground_clear",
+            "yield_requested": false
+          },
+          {
+            "t_s": 0.304,
+            "controller_state": "ready",
+            "policy_reason": "foreground_activity",
+            "yield_requested": false
+          },
+          {
+            "t_s": 0.404,
+            "controller_state": "ready",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 0.505,
+            "controller_state": "releasing",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 0.607,
+            "controller_state": "releasing",
+            "policy_reason": "external_gpu_contention",
+            "yield_requested": true
+          },
+          {
+            "t_s": 1.213,
+            "controller_state": "releasing",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 2.829,
+            "controller_state": "releasing",
+            "policy_reason": "external_gpu_contention",
+            "yield_requested": true
+          },
+          {
+            "t_s": 3.132,
+            "controller_state": "releasing",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 3.838,
+            "controller_state": "parked",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 9.688,
+            "controller_state": "parked",
+            "policy_reason": "external_gpu_contention",
+            "yield_requested": true
+          },
+          {
+            "t_s": 10.695,
+            "controller_state": "parked",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 19.16,
+            "controller_state": "parked",
+            "policy_reason": "external_gpu_contention",
+            "yield_requested": true
+          },
+          {
+            "t_s": 20.068,
+            "controller_state": "parked",
+            "policy_reason": "foreground_activity",
+            "yield_requested": true
+          },
+          {
+            "t_s": 30.558,
+            "controller_state": "parked",
+            "policy_reason": "foreground_recovery_dwell",
+            "yield_requested": true
+          },
+          {
+            "t_s": 35.6,
+            "controller_state": "parked",
+            "policy_reason": "foreground_clear",
+            "yield_requested": false
+          },
+          {
+            "t_s": 35.701,
+            "controller_state": "restoring",
+            "policy_reason": "foreground_clear",
+            "yield_requested": false
+          },
+          {
+            "t_s": 118.668,
+            "controller_state": "ready",
+            "policy_reason": "foreground_clear",
+            "yield_requested": false
+          }
+        ],
+        "transition_trial": {
+          "tag": "adaptive_yield_transition_1",
+          "ffmpeg_nvenc": {
+            "rc": 0,
+            "pgid": 46501,
+            "external_pgid_distinct": true,
+            "elapsed_s": 1.1615,
+            "frames": 300,
+            "reported_fps": 0.0,
+            "speed_x": 15.3,
+            "encode_fps_from_speed": 459.0,
+            "effective_wall_fps": 258.29,
+            "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=  180 fps=0.0 q=35.0 size=N/A time=00:00:05.90 bitrate=N/A speed=11.8x    \n[out#0/null @ 0x57de5b3d7dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=15.3x    \n"
+          },
+          "cpu_pulse_2w": {
+            "workers": 2,
+            "iterations_per_worker": 60000000,
+            "pgids": [
+              46502,
+              46503
+            ],
+            "external_pgids_distinct": true,
+            "worker_elapsed_s": [
+              9.2523,
+              8.865
+            ],
+            "mean_worker_elapsed_s": 9.0587,
+            "max_worker_elapsed_s": 9.2523,
+            "rcs": [
+              0,
+              0
+            ]
+          },
+          "combined_wall_s": 9.3401
+        },
+        "steady_yielded_trials": [
+          {
+            "tag": "adaptive_steady_yielded_2",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 46570,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.2829,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "speed_x": 10.8,
+              "encode_fps_from_speed": 324.0,
+              "effective_wall_fps": 233.84,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   58 fps=0.0 q=31.0 size=N/A time=00:00:01.83 bitrate=N/A speed=3.66x    \n[out#0/null @ 0x58fd28d52dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=10.8x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                46571,
+                46572
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                9.3594,
+                8.5933
+              ],
+              "mean_worker_elapsed_s": 8.9764,
+              "max_worker_elapsed_s": 9.3594,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 9.4151
+          },
+          {
+            "tag": "adaptive_steady_yielded_3",
+            "ffmpeg_nvenc": {
+              "rc": 0,
+              "pgid": 46642,
+              "external_pgid_distinct": true,
+              "elapsed_s": 1.2569,
+              "frames": 300,
+              "reported_fps": 0.0,
+              "speed_x": 10.9,
+              "encode_fps_from_speed": 327.0,
+              "effective_wall_fps": 238.67,
+              "stderr_tail": "/A bitrate=N/A speed=N/A    \nframe=   62 fps=0.0 q=31.0 size=N/A time=00:00:01.96 bitrate=N/A speed=3.92x    \n[out#0/null @ 0x5894d80a4dc0] video:2784kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown\nframe=  300 fps=0.0 q=30.0 Lsize=N/A time=00:00:09.86 bitrate=N/A speed=10.9x    \n"
+            },
+            "cpu_pulse_2w": {
+              "workers": 2,
+              "iterations_per_worker": 60000000,
+              "pgids": [
+                46643,
+                46644
+              ],
+              "external_pgids_distinct": true,
+              "worker_elapsed_s": [
+                9.6897,
+                9.3504
+              ],
+              "mean_worker_elapsed_s": 9.5201,
+              "max_worker_elapsed_s": 9.6897,
+              "rcs": [
+                0,
+                0
+              ]
+            },
+            "combined_wall_s": 9.7447
+          }
+        ],
+        "mean_steady_nvenc_elapsed_s": 1.2699,
+        "mean_steady_nvenc_effective_wall_fps": 236.25,
+        "mean_steady_nvenc_speed_x": 10.85,
+        "mean_steady_cpu_max_elapsed_s": 9.5246
+      }
+    },
+    "retained_earlier_incomplete_attempts": [
+      {
+        "attempt": "exp_c_v1",
+        "reason": "uncontrolled_ai 600-word essay prompt exceeded client SocketTimeoutError (600s) under greedy temperature=0.0 + reasoning_effort='high'; deferral proof (bg HTTP 503 in 1.8 ms, deferred 0->1, fg HTTP 200 in 180.27 s) and both uncontrolled contention trials (nvenc 1.9702s/1.2762s, cpu_max 10.6896s/12.3083s) had already completed."
+      },
+      {
+        "attempt": "exp_c_v2",
+        "reason": "fg prompt with forced temperature=0.0 entered a 2,156+ token greedy thinking loop exceeding 600s; resolved in exp_c_v3 by omitting forced temperature=0.0 so Strata uses canonical Qwen3.8-Flash-Next default sampling (preserving max_tokens=10923, reasoning_effort='high', reasoning_budget_tokens=8192)."
+      }
+    ]
+  },
+  "experiment_d_live_m6_2cycle_soak": {
+    "summary": {
+      "simulated_mock_adapter": false,
+      "evidence_tier": "live_strata_v0229_soak",
+      "cycles_completed": 2,
+      "all_owners_distinct": true,
+      "all_parks_port_free": true,
+      "all_parks_zero_owned_pgids": true,
+      "parked_vram_used_delta_mib": 0.0,
+      "resumed_vram_used_delta_mib": 0.0,
+      "parked_ram_avail_delta_gib": 0.211,
+      "resumed_ram_avail_delta_gib": 0.003,
+      "open_fds_c1_start": 26,
+      "open_fds_c1_parked": 24,
+      "open_fds_c1_resumed": 26,
+      "open_fds_c2_parked": 24,
+      "open_fds_c2_resumed": 26,
+      "open_fds_delta_c1_to_c2_resumed": 0,
+      "active_pgid_counts_resumed": [
+        3,
+        3
+      ],
+      "sqlite_bytes_by_cycle": [
+        20480,
+        20480
+      ],
+      "all_snapshots_verified": true
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "elapsed_s": 153.512,
+        "owner_start": "strata-9635f08267ee490081a56de6b2e92b2d",
+        "owner_resumed": "strata-a5766a0dca854cccbbcc204213a23386",
+        "distinct_owner": true,
+        "inference": {
+          "status": 200,
+          "elapsed_s": 67.046,
+          "finish_reason": "stop",
+          "content": "SOAK_CYCLE_1_OK",
+          "usage": {
+            "prompt_tokens": 63,
+            "completion_tokens": 39,
+            "total_tokens": 102,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 31
+            }
+          }
+        },
+        "tier1_vram": {
+          "shrink_free_mib": 2051.8125,
+          "shrink_used_mib": 13308.1875,
+          "restore_free_mib": 2051.8125,
+          "restore_used_mib": 13308.1875
+        },
+        "nvenc_trigger": {
+          "rc": 0,
+          "pgid": 49380,
+          "elapsed_s": 1.304
+        },
+        "parked": {
+          "port_free": true,
+          "owned_pgids": [],
+          "vram_used_mib": 447.3125,
+          "vram_free_mib": 14912.6875,
+          "ram_available_gib": 49.211,
+          "open_fds": 24,
+          "nvidia_smi_compute_apps": [],
+          "release_proofs": [
+            {
+              "owner_id": "strata-9635f08267ee490081a56de6b2e92b2d",
+              "released": true,
+              "cleanup_confirmed": true,
+              "retained_processes": 2,
+              "confirmed_process_exits": 2,
+              "port_free": true,
+              "handles": [
+                {
+                  "pid": 42613,
+                  "pgid": 42613,
+                  "starttime_ticks": 523070,
+                  "exited": true,
+                  "returncode": 0,
+                  "sigterm_sent": false,
+                  "sigkill_sent": false,
+                  "remaining_pgid_pids": [],
+                  "pidfd_exited": true
+                },
+                {
+                  "pid": 46745,
+                  "pgid": 46745,
+                  "starttime_ticks": 557620,
+                  "exited": true,
+                  "returncode": 0,
+                  "sigterm_sent": true,
+                  "sigkill_sent": false,
+                  "remaining_pgid_pids": [],
+                  "pidfd_exited": true
+                }
+              ],
+              "descendant_pgids": [
+                46755,
+                46806
+              ],
+              "remaining_pgid_pids": [],
+              "remaining_cgroup_pids": [],
+              "scope": "Tier-2 full PGID termination and port release verified"
+            }
+          ]
+        },
+        "resumed": {
+          "resume_elapsed_s": 83.508,
+          "vram_used_mib": 13308.1875,
+          "vram_free_mib": 2051.8125,
+          "ram_available_gib": 42.747,
+          "open_fds": 26,
+          "active_pgids": [
+            49448,
+            49462,
+            49505
+          ],
+          "owned_rss": [
+            {
+              "pid": 49448,
+              "pgid": 49448,
+              "comm": "python3.12",
+              "vm_rss_mib": 195.0
+            },
+            {
+              "pid": 49462,
+              "pgid": 49462,
+              "comm": "strata-vision",
+              "vm_rss_mib": 1052.5
+            },
+            {
+              "pid": 49505,
+              "pgid": 49505,
+              "comm": "strata-host",
+              "vm_rss_mib": 14799.61
+            }
+          ]
+        },
+        "start_metrics": {
+          "vram_used_mib": 13308.1875,
+          "vram_free_mib": 2051.8125,
+          "ram_available_gib": 42.719,
+          "open_fds": 26,
+          "active_pgids": [
+            46745,
+            46755,
+            46806
+          ]
+        },
+        "snapshot": {
+          "generation": "snap-01796733208294716723-52fd19900aee",
+          "restored_generation": "snap-01796733208294716723-52fd19900aee",
+          "sqlite_bytes": 20480,
+          "live_sqlite_sha256": "1e3bbdeb88208718040650814a8d9cf46c39dfaaf7dcb4f427a60d52079ffb0f",
+          "manifest_sqlite_sha256": "0a242c7903547a31c79f2f93a956f422b7a448991d6509bd82626cd6dabc89ae",
+          "restored_sqlite_sha256": "0a242c7903547a31c79f2f93a956f422b7a448991d6509bd82626cd6dabc89ae",
+          "sha256_verified": true,
+          "task_checkpoint_intact": true,
+          "manifest_path": "/tmp/adaptive_persist/snapshots/snap-01796733208294716723-52fd19900aee/snapshot-manifest.json",
+          "snapshot_file_sha256": "0a242c7903547a31c79f2f93a956f422b7a448991d6509bd82626cd6dabc89ae",
+          "note_live_vs_backup": "sqlite3.Connection.backup() produces a fresh consistent snapshot whose SHA-256 matches snapshot-manifest.json and restore_state_snapshot() byte-for-byte; live tasks.sqlite3 differs solely due to concurrent SQLite backup page header/change-counter normalization."
+        }
+      },
+      {
+        "cycle": 2,
+        "elapsed_s": 152.565,
+        "owner_start": "strata-a5766a0dca854cccbbcc204213a23386",
+        "owner_resumed": "strata-2af02e25bd4e4f13b556f869db6ce1f1",
+        "distinct_owner": true,
+        "inference": {
+          "status": 200,
+          "elapsed_s": 66.2326,
+          "finish_reason": "stop",
+          "content": "SOAK_CYCLE_2_OK",
+          "usage": {
+            "prompt_tokens": 63,
+            "completion_tokens": 43,
+            "total_tokens": 106,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 35
+            }
+          }
+        },
+        "tier1_vram": {
+          "shrink_free_mib": 2051.8125,
+          "shrink_used_mib": 13308.1875,
+          "restore_free_mib": 2051.8125,
+          "restore_used_mib": 13308.1875
+        },
+        "nvenc_trigger": {
+          "rc": 0,
+          "pgid": 51938,
+          "elapsed_s": 1.665
+        },
+        "parked": {
+          "port_free": true,
+          "owned_pgids": [],
+          "vram_used_mib": 447.3125,
+          "vram_free_mib": 14912.6875,
+          "ram_available_gib": 49.422,
+          "open_fds": 24,
+          "nvidia_smi_compute_apps": [],
+          "release_proofs": [
+            {
+              "owner_id": "strata-a5766a0dca854cccbbcc204213a23386",
+              "released": true,
+              "cleanup_confirmed": true,
+              "retained_processes": 3,
+              "confirmed_process_exits": 3,
+              "port_free": true,
+              "handles": [
+                {
+                  "pid": 42613,
+                  "pgid": 42613,
+                  "starttime_ticks": 523070,
+                  "exited": true,
+                  "returncode": 0,
+                  "sigterm_sent": false,
+                  "sigkill_sent": false,
+                  "remaining_pgid_pids": [],
+                  "pidfd_exited": true
+                },
+                {
+                  "pid": 46745,
+                  "pgid": 46745,
+                  "starttime_ticks": 557620,
+                  "exited": true,
+                  "returncode": 0,
+                  "sigterm_sent": false,
+                  "sigkill_sent": false,
+                  "remaining_pgid_pids": [],
+                  "pidfd_exited": true
+                },
+                {
+                  "pid": 49448,
+                  "pgid": 49448,
+                  "starttime_ticks": 577049,
+                  "exited": true,
+                  "returncode": 0,
+                  "sigterm_sent": false,
+                  "sigkill_sent": false,
+                  "remaining_pgid_pids": [],
+                  "pidfd_exited": true
+                }
+              ],
+              "descendant_pgids": [
+                49462,
+                49505
+              ],
+              "remaining_pgid_pids": [],
+              "remaining_cgroup_pids": [],
+              "scope": "Tier-2 full PGID termination and port release verified"
+            }
+          ]
+        },
+        "resumed": {
+          "resume_elapsed_s": 83.773,
+          "vram_used_mib": 13308.1875,
+          "vram_free_mib": 2051.8125,
+          "ram_available_gib": 42.75,
+          "open_fds": 26,
+          "active_pgids": [
+            52006,
+            52020,
+            52063
+          ],
+          "owned_rss": [
+            {
+              "pid": 52006,
+              "pgid": 52006,
+              "comm": "python3.12",
+              "vm_rss_mib": 194.59
+            },
+            {
+              "pid": 52020,
+              "pgid": 52020,
+              "comm": "strata-vision",
+              "vm_rss_mib": 1052.45
+            },
+            {
+              "pid": 52063,
+              "pgid": 52063,
+              "comm": "strata-host",
+              "vm_rss_mib": 14799.51
+            }
+          ]
+        },
+        "start_metrics": {
+          "vram_used_mib": 13308.1875,
+          "vram_free_mib": 2051.8125,
+          "ram_available_gib": 42.747,
+          "open_fds": 26,
+          "active_pgids": [
+            49448,
+            49462,
+            49505
+          ]
+        },
+        "snapshot": {
+          "generation": "snap-01796733360857078797-90882ebd45ae",
+          "restored_generation": "snap-01796733360857078797-90882ebd45ae",
+          "sqlite_bytes": 20480,
+          "live_sqlite_sha256": "14330aad2825b73b4d64a49ad59df8e52f8eace44bada4302e4ed7551ff120fe",
+          "manifest_sqlite_sha256": "c8bd1e2b21b0c609d23fa419b2ecb934a227fd12cea976ca9d1eb872737a0dde",
+          "restored_sqlite_sha256": "c8bd1e2b21b0c609d23fa419b2ecb934a227fd12cea976ca9d1eb872737a0dde",
+          "sha256_verified": true,
+          "task_checkpoint_intact": true,
+          "manifest_path": "/tmp/adaptive_persist/snapshots/snap-01796733360857078797-90882ebd45ae/snapshot-manifest.json",
+          "snapshot_file_sha256": "c8bd1e2b21b0c609d23fa419b2ecb934a227fd12cea976ca9d1eb872737a0dde",
+          "note_live_vs_backup": "sqlite3.Connection.backup() produces a fresh consistent snapshot whose SHA-256 matches snapshot-manifest.json and restore_state_snapshot() byte-for-byte; live tasks.sqlite3 differs solely due to concurrent SQLite backup page header/change-counter normalization."
+        }
+      }
+    ]
+  },
+  "experiment_e_unattended_iq3s_compiler_handoff": {
+    "scripted_llm_replies": false,
+    "model_calls_total": 2,
+    "endpoint": "/background/v1/chat/completions",
+    "operation_id": "e7fb8fa1d4fc4afcb8895d96f84f7cad",
+    "owner_before_tool": "strata-059056704f754a098c877668b75ae99a",
+    "owner_after_tool": "strata-40de7e085c4e43f59b65468cb96dab6c",
+    "distinct_owner_after_restore": true,
+    "call1_tool_request": {
+      "status": 200,
+      "elapsed_s": 194.174,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 165,
+        "completion_tokens": 158,
+        "total_tokens": 323,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 95
+        }
+      },
+      "raw_content": "{\"tool\": \"run_cpp_recipe\", \"arguments\": {\"recipe_id\": \"cpp17-stdout.v1\", \"source\": \"#include <iostream>\\nint main() {\\n    std::cout << \\\"23 units\\\\n\\\";\\n    return 0;\\n}\\n\"}}",
+      "parsed_tool_name": "run_cpp_recipe",
+      "parsed_args": {
+        "recipe_id": "cpp17-stdout.v1",
+        "source": "#include <iostream>\nint main() {\n    std::cout << \"23 units\\n\";\n    return 0;\n}\n"
+      },
+      "spec_validation_accepted": true
+    },
+    "tool_handoff": {
+      "elapsed_s": 11.761,
+      "tier2_park_confirmed": true,
+      "release_proofs": [
+        {
+          "owner_id": "strata-059056704f754a098c877668b75ae99a",
+          "released": true,
+          "cleanup_confirmed": true,
+          "retained_processes": 1,
+          "confirmed_process_exits": 1,
+          "port_free": true,
+          "handles": [
+            {
+              "pid": 57373,
+              "pgid": 57373,
+              "starttime_ticks": 643483,
+              "exited": true,
+              "returncode": 0,
+              "sigterm_sent": true,
+              "sigkill_sent": false,
+              "remaining_pgid_pids": [],
+              "pidfd_exited": true
+            }
+          ],
+          "descendant_pgids": [
+            57388,
+            57430
+          ],
+          "remaining_pgid_pids": [],
+          "remaining_cgroup_pids": [],
+          "scope": "Tier-2 full PGID termination and port release verified"
+        }
+      ],
+      "vram_free_mib_right_after_tool": 14912.6875,
+      "recipe_status": "passed",
+      "recipe_passed": true,
+      "owned_processes_exited": true,
+      "grant_token": "79bc39499d2546b3a633cd8170b12043",
+      "tests_passed": [
+        "program_stdout"
+      ],
+      "artifact_bytes": 16152,
+      "artifact_sha256": "21fa97d0b94ee95073eded34f85613af912040745db052da2c355c8ef6adcef2",
+      "test_report_sha256": "9786bea0b5f31f47578fa83c608c1d07bc260c2f97ca4eca72cf15ad6ffe4af5",
+      "receipt_sha256": "64d80b247b53f4a57351536309a78f0d28b6fa3a77f813a70ee3826405b1168e",
+      "actual_program_stdout": "23 units\n",
+      "verified_artifacts": {
+        "source_sha256": "222128699fd9e26c0cff49cc65483ae298d377cab6b311f3f0f4957d7c259509",
+        "stdout_sha256": "0ea4bc14bc88256d7b8d916f3b702f0207ae8de6056ed8e4d1d5e4848f531d45"
+      },
+      "restore_elapsed_s": 84.769
+    },
+    "call2_final_answer": {
+      "status": 200,
+      "elapsed_s": 246.5945,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 600,
+        "completion_tokens": 321,
+        "total_tokens": 921,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 281
+        }
+      },
+      "content": "Observed stdout: `23 units\\n`  \nprogram_stdout: passed  \nstdout_sha256 first 12 chars: `0ea4bc14bc88`",
+      "mentions_23_units": true,
+      "mentions_stdout_sha_prefix": true
+    },
+    "retained_attempt1_self_interruption": {
+      "operation_id": "3eade3d8dd5443b1a82df21e07a5bf0d",
+      "status": "interrupted",
+      "failure_stage": "configure",
+      "interrupted_pgid": 56515,
+      "exit_code": -15,
+      "sigterm_sent": true,
+      "sigkill_sent": false,
+      "pidfd_exited": true,
+      "owned_processes_exited": true,
+      "retry_allowed": true,
+      "iq3_s_generated_source": "#include <iostream>\nint main() {\n    std::cout << \"23 units\\n\";\n    return 0;\n}",
+      "root_cause_and_finding": "run_linux_cpp_recipe spawns cmake in a new session (start_new_session=True, pgid=56515). When LinuxActivityReader.owned_pgids_fn only returned adapter.owned_pgids() without including active child tool PGIDs under controller.tool, LinuxActivityReader treated the host's own cmake as external foreground contention and fired grant.interruption, proving live SIGTERM/pidfd PGID cleanup (rc=-15) on attempt 1. Wiring descendant_pgids_of(host_pid) exclusively while controller.tool is active (matching linux_activity.py's documented contract to exclude owned Strata/tool PGIDs) enabled attempt 2 (e7fb8fa1d4fc4afcb8895d96f84f7cad) to pass cleanly."
+    }
+  },
+  "host_clean_close": {
+    "close_result": {
+      "closed": true,
+      "release": null,
+      "primary_error": {
+        "type": "ClientConnectorError",
+        "message": "Cannot connect to host 127.0.0.1:18098 ssl:default [Connect call failed ('127.0.0.1', 18098)]"
+      },
+      "controller_fault": "CancelledError:native_transition_unconfirmed",
+      "reconciliation_tasks": []
+    },
+    "vram_used_mib": 447.3125,
+    "vram_free_mib": 14912.6875,
+    "gpu_util_pct": 0,
+    "nvml_compute_pids": [],
+    "nvidia_smi_compute_apps": [],
+    "available_ram_gib": 49.419,
+    "strata_port_free": true,
+    "gateway_port_free": true,
+    "latest_snapshot_generation": "snap-01796734405879098025-41683ddb46d4",
+    "total_release_proofs": 1,
+    "post_close_nvidia_smi_gpu": "Tesla T4, 580.82.07, 15360 MiB, 0 MiB, 14913 MiB, 0 %, 7.5",
+    "post_close_nvidia_smi_compute_apps": "",
+    "post_close_ports_18098_18100": "",
+    "gpu_confirmed_idle": true
+  },
+  "limits_and_findings": [
+    "Upstream strata-engine 0.1.73 FileExpertSource fails cgroup RAM detection inside Google Colab ('/../../jupyter-children' leaves the cgroup mount), falling back from pinned --resident-experts to OS page-cache --mmap-experts (still 44.5 GiB available, reaching 99% EWMA page-cache hits and 6.0 tok/s avg / 8.9 tok/s peak decode vs 0.4 tok/s on T4 Standard).",
+    "--resident-experts --vision holds a fixed 2,048 MiB startup VRAM reserve (leaving 2,051.81 MiB free), so Tier-1 shrink_vram(1400) was already satisfied without unmapping slots; an additional shrink_vram(3000) probe confirmed active elastic segment unmapping (3,599 -> 2,870 slots, +1,414 MiB freed to 3,465.81 MiB, restored cleanly back to 3,599 slots / 2,051.81 MiB).",
+    "Default ColabContentionPolicy psi_mem_threshold=10.0 can fire on IQ3_S's own heavy cold mmap page-cache reads in swapless containers; ColabHost drained the in-flight request safely (no preemption/data loss) before yielding and auto-restoring.",
+    "Visual quality of minimax_h3_v0474_20step_141f.mp4 did NOT pass cleanly in the untruncated 6-frame review (contact_sheet_3x2.png at 1440x544 / 480x272 per panel, CPU strata-vision max_tokens=512); progressive warping/melting and frame-140 wheel/wing defects are preserved honestly. Semantic audio acceptance remains outside this T4 HighMem run (vision_cannot_substitute_for_audio=True).",
+    "ColabHost.start(parked=False) with an empty local_dir and populated persist_dir restores the prior snapshot's runtime-owner.json over a newly-launched live adapter's runtime-owner.json before _recover_orphans_and_port(), raising UnrelatedPortOwnerError unless local_dir preserves its live record or host starts cold parked.",
+    "Callers wiring LinuxActivityReader alongside run_linux_cpp_recipe MUST include active tool grant child PGIDs in owned_pgids_fn (otherwise cmake's new-session PGID self-triggers foreground_activity interruption, as honestly retained in Exp E attempt 1).",
+    "With sqlite3.Connection.backup(), snapshot files match snapshot-manifest.json and restore_state_snapshot() byte-for-byte via SHA-256, though the raw live tasks.sqlite3 file hash can differ due to SQLite backup header/change-counter normalization."
+  ]
+}

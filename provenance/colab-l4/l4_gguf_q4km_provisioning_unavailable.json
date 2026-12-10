@@ -1,0 +1,50 @@
+{
+  "schema": "adaptive.colab.provisioning-attempt.v1",
+  "recorded_date": "2026-12-08",
+  "evidence_tier": "provisioning_unavailable",
+  "planned_experiment": "L4 GGUF Q4_K_M text-encoder RAM relief validation (ComfyUI v0.47.4 + molbal/ComfyUI-GGUF 35da9968d8ee Apache-2.0 + unsloth/MiniMax-H3-GGUF minimax_h3_ref2va_pruned-Q8_0.gguf 19.94 GiB + qwen3vl_32b_minimax_h3-Q4_K_M.gguf 16.97 GiB vs 25.28 GiB INT8 safetensors baseline with 1.218 GiB min free RAM)",
+  "subscription_tier": "SUBSCRIPTION_TIER_PRO_PLUS",
+  "requested_spec": {
+    "variant": "VARIANT_GPU",
+    "accelerator": "L4",
+    "shape": "SHAPE_STANDARD",
+    "listed_eligible_in_list_runtime_specs": true
+  },
+  "substituted_accelerator": false,
+  "attempts": [
+    {
+      "window_utc": "2026-12-08T10:55Z..10:59Z",
+      "active_gpu_runtimes": 2,
+      "count": 3,
+      "error": "FAILED_PRECONDITION: Precondition check failed.",
+      "note": "Included solo retry omitting custom runtimeId with fresh UUID4 requestId."
+    },
+    {
+      "timestamp_utc": "2026-12-08T11:10:40Z",
+      "active_gpu_runtimes": 2,
+      "error": "FAILED_PRECONDITION: Precondition check failed.",
+      "note": "Fresh UUID4 requestId, no custom runtimeId."
+    },
+    {
+      "timestamp_utc": "2026-12-08T12:08:52Z",
+      "active_gpu_runtimes": 1,
+      "error": "FAILED_PRECONDITION: Precondition check failed.",
+      "note": "Retried immediately after deleting T4 SHAPE_STANDARD runtime."
+    },
+    {
+      "timestamp_utc": "2026-12-08T12:36:15Z",
+      "active_gpu_runtimes": 1,
+      "error": "FAILED_PRECONDITION: Precondition check failed.",
+      "note": "Retried 28 minutes later with 1 active T4 SHAPE_HIGHMEM runtime."
+    },
+    {
+      "timestamp_utc": "2026-12-08T12:59:02Z",
+      "active_gpu_runtimes": 0,
+      "error": "FAILED_PRECONDITION: Precondition check failed.",
+      "note": "Retried with zero active Colab runtimes (list_runtimes returned {})."
+    }
+  ],
+  "total_failed_attempts": 7,
+  "outcome": "unexecuted_due_to_colab_l4_precondition_failure",
+  "reproduction_note": "Run examples/colab/live_colab_e2e.py --tier l4 with --use-gguf-loader (and molbal/ComfyUI-GGUF 35da9968d8ee or merged upstream city96/ComfyUI-GGUF PRs #481/#492/#493) once Colab L4 SHAPE_STANDARD capacity is available. Prior L4 v0.2.29/v0.47.4 safetensors receipts remain retained in provenance/colab-l4/."
+}
