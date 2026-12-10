@@ -723,6 +723,7 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
                 def __init__(self, spec, **kwargs):
                     self.spec = spec
                     self._ready = False
+                    events.append(f"adapter.init:ready_timeout={kwargs.get('ready_timeout_s')}")
 
                 def owned_pgids(self):
                     return set()
@@ -787,7 +788,10 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
             ):
                 res = await cli._colab_start(args)
             self.assertTrue(res["closed"])
-            self.assertEqual(events, ["adapter.start", "host.start:parked=False", "host.close"])
+            self.assertEqual(
+                events,
+                ["adapter.init:ready_timeout=120.0", "adapter.start", "host.start:parked=False", "host.close"],
+            )
 
 
 if __name__ == "__main__":

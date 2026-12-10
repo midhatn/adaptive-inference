@@ -524,19 +524,21 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
     if not strata_cfg_path.is_file():
         raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier t4 first")
 
-    control_dir = profile.strata_dir / "control"
+    from adaptive_inference.cli import _resolve_strata_executable
+
+    strata_exe, strata_mode, control_dir = _resolve_strata_executable(profile)
     spec = StrataLaunchSpec(
-        executable=str(profile.host_python),
+        executable=strata_exe,
         config_path=strata_cfg_path,
         ready_file=local_dir / "strata-ready.json",
         port=18098,
-        mode="serve_module",
+        mode=strata_mode,
         cwd=control_dir,
         strata_control_dir=control_dir,
         vram_elastic=True,
         low_ram_t4=True,
     )
-    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s)
+    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=300.0)
     policy = ColabContentionPolicy(recovery_s=5.0)
     reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
     gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
@@ -549,6 +551,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
     }
     try:
         t0 = time.monotonic()
+        await asyncio.wait_for(adapter.start(), timeout=300.0)
         await host.start(parked=False, timeout_s=300.0)
         gpu = nvml.sample(0)
         mem = read_container_memory()
@@ -642,6 +645,8 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
         }
         return result
     finally:
+        if not host.closed:
+            await host.close()
         nvml.close()
 
 
@@ -658,19 +663,21 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     if not strata_cfg_path.is_file():
         raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier l4 first")
 
-    control_dir = profile.strata_dir / "control"
+    from adaptive_inference.cli import _resolve_strata_executable
+
+    strata_exe, strata_mode, control_dir = _resolve_strata_executable(profile)
     spec = StrataLaunchSpec(
-        executable=str(profile.host_python),
+        executable=strata_exe,
         config_path=strata_cfg_path,
         ready_file=local_dir / "strata-ready.json",
         port=18098,
-        mode="serve_module",
+        mode=strata_mode,
         cwd=control_dir,
         strata_control_dir=control_dir,
         vram_elastic=True,
         low_ram_t4=False,
     )
-    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s)
+    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=360.0)
     policy = ColabContentionPolicy(recovery_s=5.0)
     reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
     gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
@@ -693,6 +700,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     }
     try:
         t0 = time.monotonic()
+        await asyncio.wait_for(adapter.start(), timeout=360.0)
         await host.start(parked=False, timeout_s=360.0)
         owner1 = adapter.owner_id
         gpu = nvml.sample(0)
@@ -720,12 +728,17 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        comfy_ready = False
         for _ in range(90):
             try:
-                urllib.request.urlopen(f"{comfy_url}/system_stats", timeout=2).read()
+                with urllib.request.urlopen(f"{comfy_url}/system_stats", timeout=2) as resp:
+                    resp.read()
+                comfy_ready = True
                 break
             except Exception:
                 time.sleep(1.0)
+        if not comfy_ready:
+            raise TimeoutError(f"ComfyUI at {comfy_url} did not become ready within 90 s")
         turbo_wf = build_turbo_q8_workflow(seed=args.image_seed)
         turbo_pid = _comfy_post_prompt(comfy_url, turbo_wf)
         turbo_res = _comfy_wait_prompt(comfy_url, turbo_pid, nvml=nvml, timeout_s=1800.0)

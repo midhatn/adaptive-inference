@@ -325,8 +325,29 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
         ):
             env = contention_workloads._nvenc_subprocess_env({"LD_LIBRARY_PATH": "/opt/lib"})
             self.assertEqual(env["LD_LIBRARY_PATH"], "/usr/lib64-nvidia:/opt/lib")
-            env_dup = contention_workloads._nvenc_subprocess_env({"LD_LIBRARY_PATH": "/usr/lib64-nvidia"})
-            self.assertEqual(env_dup["LD_LIBRARY_PATH"], "/usr/lib64-nvidia")
+            env_dup = contention_workloads._nvenc_subprocess_env({"LD_LIBRARY_PATH": "/opt/lib"})
+            self.assertEqual(env_dup["LD_LIBRARY_PATH"], "/usr/lib64-nvidia:/opt/lib")
+            env_has = contention_workloads._nvenc_subprocess_env({"LD_LIBRARY_PATH": "/usr/lib64-nvidia"})
+            self.assertEqual(env_has["LD_LIBRARY_PATH"], "/usr/lib64-nvidia")
+
+    def test_load_audio_review_receipt_rejects_unmatched_target_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rp = Path(tmp) / "audio_eval.json"
+            rp.write_text(
+                json.dumps(
+                    {
+                        "schema": "adaptive.colab.audio-classifier-eval.v1",
+                        "model": "MIT/ast-finetuned-audioset-10-10-0.4593",
+                        "negative_control_calibration": {"passed": True},
+                        "clips": [{"filename": "clip_a.mp4", "sha256": "abc", "classifier_result": {"passed": True}}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            ok = autonomous_media_runner.load_audio_review_receipt(rp, target_filename="clip_a.mp4")
+            self.assertEqual(ok["verdict"], "pass")
+            with self.assertRaisesRegex(ValueError, "missing.mp4"):
+                autonomous_media_runner.load_audio_review_receipt(rp, target_filename="missing.mp4")
 
 
 if __name__ == "__main__":

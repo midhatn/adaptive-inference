@@ -135,8 +135,8 @@
       "predecessor_ast_sha256": "04bf89298b6d4871412fe549e2f1b57e5542a06779c59524d3cffe772c380e30",
       "predecessor_sha256": "a13d6c2c52445884f2ee9897eb7fadb75188339be4472db98bd760c18bce5ecf",
       "predecessor_source": "provenance/colab-linux-runtime/predecessor/src/adaptive_inference/cli.py",
-      "successor_ast_sha256": "97680d232f62ebb743b6368357a682a0faefefb2e43189e0aa94ef6d695d6ed2",
-      "successor_sha256": "663eca8b421b1d605f85c4e0c0766a80dbceda3abbe1c85383ec3c219ce1b730"
+      "successor_ast_sha256": "46c73e89021d9d324f616562dee7f23dc2fc831f3cb239eab5ed46d15194a2e1",
+      "successor_sha256": "2e27bea67b05eed0342ab8e8923c7aae65b6c70329ac74b2b6fa8b00052a1754"
     },
     "tests/continuation_timeout_lineage.py": {
       "predecessor_ast_sha256": "b181eac994afa1c43ea8e5728d00a8ba8bf8a6b3e92d99327aee68234c608132",

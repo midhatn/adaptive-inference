@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import math
 import os
@@ -152,29 +153,36 @@ async def measure_interactive_vs_background(
     bg_statuses: list[int] = []
     missed_budget = 0
 
+    async def _post_bg(client: ClientSession, idx: int) -> int:
+        async with client.post(
+            bg_url,
+            json={"model": model, "messages": [{"role": "user", "content": f"bg-load-{idx}"}], "max_tokens": 32},
+        ) as bg_resp:
+            await bg_resp.read()
+            return bg_resp.status
+
     async with ClientSession(timeout=ClientTimeout(total=60), trust_env=False) as client:
         for idx in range(iterations):
-            bg_task = asyncio.create_task(
-                client.post(
-                    bg_url,
-                    json={"model": model, "messages": [{"role": "user", "content": f"bg-load-{idx}"}], "max_tokens": 32},
-                )
-            )
-            await asyncio.sleep(0.02)
-            t0 = time.monotonic()
-            async with client.post(
-                v1_url,
-                json={"model": model, "messages": [{"role": "user", "content": f"fg-ping-{idx}"}], "max_tokens": 32},
-            ) as fg_resp:
-                await fg_resp.read()
-                dt = time.monotonic() - t0
-                if fg_resp.status == 200:
-                    fg_latencies.append(dt)
-                    if dt > latency_budget_s:
-                        missed_budget += 1
-            bg_resp = await bg_task
-            bg_statuses.append(bg_resp.status)
-            await bg_resp.release()
+            bg_task = asyncio.create_task(_post_bg(client, idx))
+            try:
+                await asyncio.sleep(0.02)
+                t0 = time.monotonic()
+                async with client.post(
+                    v1_url,
+                    json={"model": model, "messages": [{"role": "user", "content": f"fg-ping-{idx}"}], "max_tokens": 32},
+                ) as fg_resp:
+                    await fg_resp.read()
+                    dt = time.monotonic() - t0
+                    if fg_resp.status == 200:
+                        fg_latencies.append(dt)
+                        if dt > latency_budget_s:
+                            missed_budget += 1
+                bg_statuses.append(await bg_task)
+            except BaseException:
+                bg_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await bg_task
+                raise
 
     return {
         "workload": "interactive_v1_vs_background",

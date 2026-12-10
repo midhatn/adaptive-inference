@@ -376,7 +376,11 @@ def load_audio_review_receipt(
             if isinstance(entry, dict) and entry.get("filename") == target_filename:
                 selected = entry
                 break
-    if selected is None:
+        if selected is None:
+            raise ValueError(
+                f"Target clip {target_filename!r} not found in audio review receipt {receipt_path}"
+            )
+    else:
         selected = clips[-1]
     if not isinstance(selected, dict) or not isinstance(selected.get("classifier_result"), dict):
         raise ValueError(f"Malformed clip entry in audio review receipt {receipt_path}")

@@ -223,11 +223,25 @@ async def _colab_start(args) -> dict:
     except NvmlUnavailableError:
         nvml_reader = None
 
+    parked = bool(args.parked)
+    raw_timeout = getattr(args, "startup_timeout", None)
+    startup_timeout_s = (
+        float(raw_timeout)
+        if raw_timeout is not None
+        else (30.0 if parked else 300.0)
+    )
+    adapter_ready_timeout_s = (
+        float(raw_timeout)
+        if raw_timeout is not None
+        else (120.0 if parked else 300.0)
+    )
+
     adapter = StrataLinuxAdapter(
         spec,
         nvml_reader=nvml_reader,
         require_low_ram_flags=bool(profile.hardware_envelope.get("require_low_ram_flags", False)),
         state_dir=local_dir,
+        ready_timeout_s=adapter_ready_timeout_s,
     )
     policy = ColabContentionPolicy()
     host_ref: list[ColabHost] = []
@@ -263,13 +277,6 @@ async def _colab_start(args) -> dict:
 
     started_backend_before_host = False
     try:
-        parked = bool(args.parked)
-        raw_timeout = getattr(args, "startup_timeout", None)
-        startup_timeout_s = (
-            float(raw_timeout)
-            if raw_timeout is not None
-            else (30.0 if parked else 300.0)
-        )
         if not parked:
             local_dir.mkdir(parents=True, exist_ok=True)
             pre_status = await adapter.status()
@@ -312,6 +319,9 @@ async def _colab_start(args) -> dict:
                 existing = json.loads(state_file.read_text(encoding="utf-8"))
                 if isinstance(existing, dict) and existing.get("host_pid") == os.getpid():
                     state_file.unlink()
+        if nvml_reader is not None:
+            with contextlib.suppress(Exception):
+                nvml_reader.close()
     return host.close_result or {"closed": True}
 
 
