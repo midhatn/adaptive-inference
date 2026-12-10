@@ -171,6 +171,14 @@ def _resolve_strata_executable(profile) -> tuple[str, str, Path | None]:
     resolved_control = control_dir if control_dir.is_dir() else None
     py_exe = str(profile.host_python) if profile.host_python.is_file() else sys.executable
     if resolved_control is not None:
+        for bundled in (
+            resolved_control / "python" / "bin" / "python3",
+            resolved_control / "python" / "bin" / "python",
+            resolved_control / "python" / "python.exe",
+        ):
+            if bundled.is_file():
+                py_exe = str(bundled)
+                break
         if (resolved_control / "serve" / "server.py").is_file():
             return py_exe, "serve_module", resolved_control
         if (resolved_control / "strata.py").is_file():
@@ -253,8 +261,26 @@ async def _colab_start(args) -> dict:
             with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
                 loop.add_signal_handler(sig, _request_stop)
 
+    started_backend_before_host = False
     try:
-        startup = await host.start(parked=bool(args.parked))
+        parked = bool(args.parked)
+        raw_timeout = getattr(args, "startup_timeout", None)
+        startup_timeout_s = (
+            float(raw_timeout)
+            if raw_timeout is not None
+            else (30.0 if parked else 300.0)
+        )
+        if not parked:
+            local_dir.mkdir(parents=True, exist_ok=True)
+            pre_status = await adapter.status()
+            if not (isinstance(pre_status, dict) and pre_status.get("ready") is True):
+                await asyncio.wait_for(adapter.start(), timeout=startup_timeout_s)
+                started_backend_before_host = True
+        startup = await host.start(
+            parked=parked,
+            timeout_s=min(600.0, max(30.0, startup_timeout_s)),
+        )
+        started_backend_before_host = False
         state_payload = {
             "schema": _COLAB_CONTROL_SCHEMA,
             "host_pid": os.getpid(),
@@ -275,6 +301,12 @@ async def _colab_start(args) -> dict:
             await asyncio.sleep(0.1)
     finally:
         await host.close()
+        if started_backend_before_host:
+            with contextlib.suppress(Exception):
+                post_status = await adapter.status()
+                owner_id = post_status.get("owner_id") if isinstance(post_status, dict) else None
+                if isinstance(post_status, dict) and post_status.get("running") and owner_id:
+                    await adapter.stop(owner_id)
         with contextlib.suppress(OSError):
             if state_file.is_file():
                 existing = json.loads(state_file.read_text(encoding="utf-8"))
@@ -404,6 +436,12 @@ def main(argv=None):
     colab_start.add_argument("--persist-dir", type=Path)
     colab_start.add_argument("--parked", action="store_true")
     colab_start.add_argument("--ready-file", type=Path)
+    colab_start.add_argument(
+        "--startup-timeout",
+        type=float,
+        default=None,
+        help="Optional startup/load timeout in seconds (default: 30 parked, 300 unparked)",
+    )
 
     colab_status = colab_sub.add_parser("status", help="Fetch live ColabHost control status")
     colab_status.add_argument("--local-dir", type=Path, required=True)

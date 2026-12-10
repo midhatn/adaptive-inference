@@ -141,7 +141,10 @@ weights: Strata v0.2.28 and v0.2.29 (MIT), Hermes Agent v0.23.6 (MIT), ComfyUI
 v0.47.0 and v0.47.4 (GPL-3.0), ComfyUI-GGUF commit 6ea2651 (Apache-2.0),
 ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF (Apache-2.0 base model terms),
 unsloth/Qwen-Image-2.1-Turbo-GGUF and Comfy-Org/Qwen-Image-2.1 (Apache-2.0),
-and Comfy-Org/MiniMax-H3 (upstream MiniMax model license terms). None of those
-external engines, custom nodes, or model weights are bundled, linked as source,
-or redistributed in this repository or its Python wheel; operators acquire them
-separately under their respective licenses as recorded in REFERENCES.bib.
+and Comfy-Org/MiniMax-H3 (upstream MiniMax model license terms), as well as the
+optional MIT/ast-finetuned-audioset-10-10-0.4593 audio classifier (BSD-3-Clause,
+revision f826b80d28226b62986cc218e5cec390b1096902) used by examples/colab/audio_review.py.
+None of those external engines, custom nodes, classifiers, or model weights are
+bundled, linked as source, or redistributed in this repository or its Python wheel;
+operators acquire them separately under their respective licenses as recorded in
+REFERENCES.bib.

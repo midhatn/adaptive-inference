@@ -1,0 +1,884 @@
+{
+  "schema": "adaptive.colab.audio-classifier-eval.v1",
+  "evidence_tier": "calibrated_automated_audio_classifier",
+  "replaces_human_listening": false,
+  "vision_cannot_substitute_for_audio": true,
+  "scope": "Calibrated multi-label AudioSet acoustic classifier validated on 5 synthetic negative controls; verifies presence of racing/engine acoustics and absence of music/speech/siren/test-tone distractors. Does not replace human listening for fine-grained realism or event-level audiovisual sync.",
+  "model": {
+    "model_id": "MIT/ast-finetuned-audioset-10-10-0.4593",
+    "revision": "f826b80d28226b62986cc218e5cec390b1096902",
+    "license": "BSD-3-Clause",
+    "activation": "sigmoid_multilabel",
+    "num_labels": 527,
+    "device": "cpu",
+    "load_s": 49.0,
+    "torch_version": "2.15.0+cpu",
+    "transformers_version": "5.27.0",
+    "numpy_version": "2.4.6"
+  },
+  "thresholds": {
+    "min_positive_peak_prob": 0.2,
+    "min_racing_specific_prob": 0.1,
+    "max_music_prob": 0.25,
+    "max_speech_prob": 0.25,
+    "max_siren_prob": 0.25,
+    "max_synthetic_prob": 0.3,
+    "window_s": 2.0,
+    "window_hop_s": 1.0,
+    "min_window_positive_prob": 0.15,
+    "min_sustained_window_fraction": 0.6
+  },
+  "negative_control_calibration": {
+    "passed": true,
+    "controls_tested": 5,
+    "false_positives": [],
+    "results": {
+      "silence": {
+        "expected_rejected": true,
+        "rejected": true,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.0141<0.2000",
+          "racing_specific_prob_below_floor:0.0020<0.1000",
+          "synthetic_signal_exceeded:Silence=0.5369>0.3000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.014119
+          },
+          "racing_specific": {
+            "label": "Engine",
+            "prob": 0.002041
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.000395
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.091576
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.018553
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.000354
+          },
+          "synthetic_signal": {
+            "label": "Silence",
+            "prob": 0.536924
+          }
+        },
+        "top_labels": [
+          {
+            "label": "Silence",
+            "prob": 0.536924
+          },
+          {
+            "label": "Music",
+            "prob": 0.091576
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.039799
+          },
+          {
+            "label": "Speech",
+            "prob": 0.018553
+          },
+          {
+            "label": "Vehicle",
+            "prob": 0.014119
+          }
+        ]
+      },
+      "sine_1khz": {
+        "expected_rejected": true,
+        "rejected": true,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.0008<0.2000",
+          "racing_specific_prob_below_floor:0.0003<0.1000",
+          "synthetic_signal_exceeded:Sine wave=0.6330>0.3000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.000756
+          },
+          "racing_specific": {
+            "label": "Engine",
+            "prob": 0.000286
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 4.7e-05
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.001787
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.001339
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.00097
+          },
+          "synthetic_signal": {
+            "label": "Sine wave",
+            "prob": 0.633022
+          }
+        },
+        "top_labels": [
+          {
+            "label": "Sine wave",
+            "prob": 0.633022
+          },
+          {
+            "label": "Beep, bleep",
+            "prob": 0.42659
+          },
+          {
+            "label": "Dial tone",
+            "prob": 0.007386
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.006105
+          },
+          {
+            "label": "Buzzer",
+            "prob": 0.004276
+          }
+        ]
+      },
+      "white_noise": {
+        "expected_rejected": true,
+        "rejected": true,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.0051<0.2000",
+          "racing_specific_prob_below_floor:0.0023<0.1000",
+          "synthetic_signal_exceeded:White noise=0.3029>0.3000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.005061
+          },
+          "racing_specific": {
+            "label": "Engine",
+            "prob": 0.002342
+          },
+          "tire_diagnostic": {
+            "label": "Skidding",
+            "prob": 2.8e-05
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.020161
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.028362
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.000145
+          },
+          "synthetic_signal": {
+            "label": "White noise",
+            "prob": 0.302911
+          }
+        },
+        "top_labels": [
+          {
+            "label": "Static",
+            "prob": 0.660452
+          },
+          {
+            "label": "White noise",
+            "prob": 0.302911
+          },
+          {
+            "label": "Noise",
+            "prob": 0.039533
+          },
+          {
+            "label": "Pink noise",
+            "prob": 0.031248
+          },
+          {
+            "label": "Speech",
+            "prob": 0.028362
+          }
+        ]
+      },
+      "harmonic_chord_music": {
+        "expected_rejected": true,
+        "rejected": true,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.0007<0.2000",
+          "racing_specific_prob_below_floor:0.0001<0.1000",
+          "synthetic_signal_exceeded:Sine wave=0.5435>0.3000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.000651
+          },
+          "racing_specific": {
+            "label": "Medium engine (mid frequency)",
+            "prob": 0.000139
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 8.1e-05
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.010428
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.001355
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.011603
+          },
+          "synthetic_signal": {
+            "label": "Sine wave",
+            "prob": 0.543507
+          }
+        },
+        "top_labels": [
+          {
+            "label": "Sine wave",
+            "prob": 0.543507
+          },
+          {
+            "label": "Chirp tone",
+            "prob": 0.241869
+          },
+          {
+            "label": "Dial tone",
+            "prob": 0.065998
+          },
+          {
+            "label": "Busy signal",
+            "prob": 0.028562
+          },
+          {
+            "label": "Telephone",
+            "prob": 0.018259
+          }
+        ]
+      },
+      "siren_sweep": {
+        "expected_rejected": true,
+        "rejected": true,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.0012<0.2000",
+          "racing_specific_prob_below_floor:0.0005<0.1000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.001218
+          },
+          "racing_specific": {
+            "label": "Engine",
+            "prob": 0.000495
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.000102
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.05368
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.002544
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.010567
+          },
+          "synthetic_signal": {
+            "label": "Sine wave",
+            "prob": 0.002578
+          }
+        },
+        "top_labels": [
+          {
+            "label": "Theremin",
+            "prob": 0.291776
+          },
+          {
+            "label": "Music",
+            "prob": 0.05368
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.042353
+          },
+          {
+            "label": "Synthesizer",
+            "prob": 0.029458
+          },
+          {
+            "label": "Siren",
+            "prob": 0.010567
+          }
+        ]
+      }
+    }
+  },
+  "clips": [
+    {
+      "filename": "minimax_h3_q8_ref2va_124f.mp4",
+      "size_bytes": 4254106,
+      "sha256": "eea27317c703685c27c3dbe4c792238b749c49ba45ccc96b6ca5d4b0748375b3",
+      "duration_s": 5.184,
+      "sample_rate": 16000,
+      "inference_elapsed_s": 3.454,
+      "classifier_result": {
+        "passed": true,
+        "reasons": [],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.357353
+          },
+          "racing_specific": {
+            "label": "Accelerating, revving, vroom",
+            "prob": 0.175173
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.024265
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.048513
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.045242
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.002008
+          },
+          "synthetic_signal": {
+            "label": "White noise",
+            "prob": 0.005105
+          }
+        },
+        "sustained_window_fraction": 1.0,
+        "windows": [
+          {
+            "start_s": 0.0,
+            "end_s": 2.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.388025,
+            "racing_label": "Car passing by",
+            "racing_prob": 0.124829,
+            "active": true
+          },
+          {
+            "start_s": 1.0,
+            "end_s": 3.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.387899,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.14914,
+            "active": true
+          },
+          {
+            "start_s": 2.0,
+            "end_s": 4.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.4274,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.156382,
+            "active": true
+          },
+          {
+            "start_s": 3.0,
+            "end_s": 5.0,
+            "positive_label": "Car",
+            "positive_prob": 0.417535,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.15061,
+            "active": true
+          }
+        ],
+        "top_labels": [
+          {
+            "label": "Vehicle",
+            "prob": 0.357353
+          },
+          {
+            "label": "Car",
+            "prob": 0.337802
+          },
+          {
+            "label": "Accelerating, revving, vroom",
+            "prob": 0.175173
+          },
+          {
+            "label": "Car passing by",
+            "prob": 0.081992
+          },
+          {
+            "label": "Microwave oven",
+            "prob": 0.077929
+          },
+          {
+            "label": "Motor vehicle (road)",
+            "prob": 0.065591
+          },
+          {
+            "label": "Medium engine (mid frequency)",
+            "prob": 0.058547
+          },
+          {
+            "label": "Race car, auto racing",
+            "prob": 0.056817
+          }
+        ]
+      },
+      "audio_review_preflight": {
+        "schema": "adaptive.audio-review-preflight.v1",
+        "method": "calibrated_audio_classifier",
+        "method_supported": true,
+        "available": true,
+        "executed": true,
+        "technical_audio_checks": "complete",
+        "semantic_audio_acceptance": "complete",
+        "semantic_audio_passed": true,
+        "reason": "verified_audio_review_completed",
+        "vision_cannot_substitute_for_audio": true
+      }
+    },
+    {
+      "filename": "minimax_h3_step2_141f.mp4",
+      "size_bytes": 4213319,
+      "sha256": "24bca790ae4a4538728d9bb93bd9301eaa7c19ec30d73195e2c88b307869000f",
+      "duration_s": 5.888,
+      "sample_rate": 16000,
+      "inference_elapsed_s": 4.156,
+      "classifier_result": {
+        "passed": false,
+        "reasons": [
+          "positive_vehicle_prob_below_floor:0.1651<0.2000",
+          "racing_specific_prob_below_floor:0.0982<0.1000"
+        ],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Car",
+            "prob": 0.165107
+          },
+          "racing_specific": {
+            "label": "Car passing by",
+            "prob": 0.098152
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.03524
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.084231
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.007407
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.000544
+          },
+          "synthetic_signal": {
+            "label": "Silence",
+            "prob": 0.001845
+          }
+        },
+        "sustained_window_fraction": 0.6,
+        "windows": [
+          {
+            "start_s": 0.0,
+            "end_s": 2.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.016295,
+            "racing_label": "Car passing by",
+            "racing_prob": 0.005021,
+            "active": false
+          },
+          {
+            "start_s": 1.0,
+            "end_s": 3.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.063483,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.014001,
+            "active": false
+          },
+          {
+            "start_s": 2.0,
+            "end_s": 4.0,
+            "positive_label": "Car",
+            "positive_prob": 0.203272,
+            "racing_label": "Car passing by",
+            "racing_prob": 0.059734,
+            "active": true
+          },
+          {
+            "start_s": 3.0,
+            "end_s": 5.0,
+            "positive_label": "Car",
+            "positive_prob": 0.238783,
+            "racing_label": "Car passing by",
+            "racing_prob": 0.080485,
+            "active": true
+          },
+          {
+            "start_s": 3.888,
+            "end_s": 5.888,
+            "positive_label": "Car",
+            "positive_prob": 0.227674,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.090601,
+            "active": true
+          }
+        ],
+        "top_labels": [
+          {
+            "label": "Car",
+            "prob": 0.165107
+          },
+          {
+            "label": "Vehicle",
+            "prob": 0.136407
+          },
+          {
+            "label": "Car passing by",
+            "prob": 0.098152
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.09157
+          },
+          {
+            "label": "Music",
+            "prob": 0.084231
+          },
+          {
+            "label": "Race car, auto racing",
+            "prob": 0.054461
+          },
+          {
+            "label": "Clatter",
+            "prob": 0.052868
+          },
+          {
+            "label": "Motor vehicle (road)",
+            "prob": 0.040668
+          }
+        ]
+      },
+      "audio_review_preflight": {
+        "schema": "adaptive.audio-review-preflight.v1",
+        "method": "calibrated_audio_classifier",
+        "method_supported": true,
+        "available": true,
+        "executed": true,
+        "technical_audio_checks": "complete",
+        "semantic_audio_acceptance": "complete",
+        "semantic_audio_passed": false,
+        "reason": "verified_audio_review_completed",
+        "vision_cannot_substitute_for_audio": true
+      }
+    },
+    {
+      "filename": "minimax_h3_step3_141f.mp4",
+      "size_bytes": 7834927,
+      "sha256": "396b238eacdc33add9126cb3b04796ad4a668a623df48c669951e081c20f3abb",
+      "duration_s": 5.888,
+      "sample_rate": 16000,
+      "inference_elapsed_s": 7.0,
+      "classifier_result": {
+        "passed": true,
+        "reasons": [],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.481868
+          },
+          "racing_specific": {
+            "label": "Accelerating, revving, vroom",
+            "prob": 0.100362
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.080635
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.024502
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.030195
+          },
+          "siren_distractor": {
+            "label": "Siren",
+            "prob": 0.000637
+          },
+          "synthetic_signal": {
+            "label": "Sine wave",
+            "prob": 0.018667
+          }
+        },
+        "sustained_window_fraction": 1.0,
+        "windows": [
+          {
+            "start_s": 0.0,
+            "end_s": 2.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.167911,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.026748,
+            "active": true
+          },
+          {
+            "start_s": 1.0,
+            "end_s": 3.0,
+            "positive_label": "Car",
+            "positive_prob": 0.27093,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.110416,
+            "active": true
+          },
+          {
+            "start_s": 2.0,
+            "end_s": 4.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.318885,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.067708,
+            "active": true
+          },
+          {
+            "start_s": 3.0,
+            "end_s": 5.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.361652,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.063716,
+            "active": true
+          },
+          {
+            "start_s": 3.888,
+            "end_s": 5.888,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.347617,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.084803,
+            "active": true
+          }
+        ],
+        "top_labels": [
+          {
+            "label": "Vehicle",
+            "prob": 0.481868
+          },
+          {
+            "label": "Car",
+            "prob": 0.278434
+          },
+          {
+            "label": "Accelerating, revving, vroom",
+            "prob": 0.100362
+          },
+          {
+            "label": "Tire squeal",
+            "prob": 0.080635
+          },
+          {
+            "label": "Race car, auto racing",
+            "prob": 0.074182
+          },
+          {
+            "label": "Car passing by",
+            "prob": 0.068363
+          },
+          {
+            "label": "Motor vehicle (road)",
+            "prob": 0.059637
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.042464
+          }
+        ]
+      },
+      "audio_review_preflight": {
+        "schema": "adaptive.audio-review-preflight.v1",
+        "method": "calibrated_audio_classifier",
+        "method_supported": true,
+        "available": true,
+        "executed": true,
+        "technical_audio_checks": "complete",
+        "semantic_audio_acceptance": "complete",
+        "semantic_audio_passed": true,
+        "reason": "verified_audio_review_completed",
+        "vision_cannot_substitute_for_audio": true
+      }
+    },
+    {
+      "filename": "minimax_h3_v0474_20step_141f.mp4",
+      "size_bytes": 4147774,
+      "sha256": "0289b27015e287bd4330307f66ef1ef4c461ccdb5d9639e981142834fb0ad9d7",
+      "duration_s": 5.888,
+      "sample_rate": 16000,
+      "inference_elapsed_s": 5.953,
+      "classifier_result": {
+        "passed": true,
+        "reasons": [],
+        "groups": {
+          "positive_vehicle": {
+            "label": "Vehicle",
+            "prob": 0.452314
+          },
+          "racing_specific": {
+            "label": "Car passing by",
+            "prob": 0.135622
+          },
+          "tire_diagnostic": {
+            "label": "Tire squeal",
+            "prob": 0.080049
+          },
+          "music_distractor": {
+            "label": "Music",
+            "prob": 0.016569
+          },
+          "speech_distractor": {
+            "label": "Speech",
+            "prob": 0.023575
+          },
+          "siren_distractor": {
+            "label": "Police car (siren)",
+            "prob": 0.000325
+          },
+          "synthetic_signal": {
+            "label": "Silence",
+            "prob": 0.003481
+          }
+        },
+        "sustained_window_fraction": 1.0,
+        "windows": [
+          {
+            "start_s": 0.0,
+            "end_s": 2.0,
+            "positive_label": "Car",
+            "positive_prob": 0.264385,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.066231,
+            "active": true
+          },
+          {
+            "start_s": 1.0,
+            "end_s": 3.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.348475,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.103101,
+            "active": true
+          },
+          {
+            "start_s": 2.0,
+            "end_s": 4.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.430155,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.118728,
+            "active": true
+          },
+          {
+            "start_s": 3.0,
+            "end_s": 5.0,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.433346,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.172795,
+            "active": true
+          },
+          {
+            "start_s": 3.888,
+            "end_s": 5.888,
+            "positive_label": "Vehicle",
+            "positive_prob": 0.338782,
+            "racing_label": "Accelerating, revving, vroom",
+            "racing_prob": 0.129555,
+            "active": true
+          }
+        ],
+        "top_labels": [
+          {
+            "label": "Vehicle",
+            "prob": 0.452314
+          },
+          {
+            "label": "Car",
+            "prob": 0.425789
+          },
+          {
+            "label": "Car passing by",
+            "prob": 0.135622
+          },
+          {
+            "label": "Accelerating, revving, vroom",
+            "prob": 0.104475
+          },
+          {
+            "label": "Motor vehicle (road)",
+            "prob": 0.093565
+          },
+          {
+            "label": "Race car, auto racing",
+            "prob": 0.088811
+          },
+          {
+            "label": "Tire squeal",
+            "prob": 0.080049
+          },
+          {
+            "label": "Sound effect",
+            "prob": 0.046092
+          }
+        ]
+      },
+      "audio_review_preflight": {
+        "schema": "adaptive.audio-review-preflight.v1",
+        "method": "calibrated_audio_classifier",
+        "method_supported": true,
+        "available": true,
+        "executed": true,
+        "technical_audio_checks": "complete",
+        "semantic_audio_acceptance": "complete",
+        "semantic_audio_passed": true,
+        "reason": "verified_audio_review_completed",
+        "vision_cannot_substitute_for_audio": true
+      }
+    }
+  ],
+  "all_clips_passed": false,
+  "elapsed_s": 88.641
+}

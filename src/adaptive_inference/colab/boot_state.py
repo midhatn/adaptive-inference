@@ -587,12 +587,22 @@ def _is_sqlite_file(path: Path) -> bool:
         return False
 
 
+_TRANSIENT_SNAPSHOT_FILENAMES: frozenset[str] = frozenset(
+    {
+        "control.token",
+        "control-state.json",
+        "host.lock",
+        "runtime-owner.json",
+    }
+)
+
+
 def _is_skipped_snapshot_entry(rel_posix: str, name: str) -> bool:
     if name.startswith(".staging-") or name.startswith(".restore-staging-") or name.startswith(".adaptive-"):
         return True
     if any(name.endswith(suffix) for suffix in _TRANSIENT_SUFFIXES):
         return True
-    if name == SNAPSHOT_MANIFEST_NAME:
+    if name == SNAPSHOT_MANIFEST_NAME or name in _TRANSIENT_SNAPSHOT_FILENAMES:
         return True
     return False
 

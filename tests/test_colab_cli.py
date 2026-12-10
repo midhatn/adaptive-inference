@@ -690,6 +690,105 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(adapter.spec.strata_control_dir, control_dir)
             self.assertEqual(reader._owned_pgids_fn, adapter.owned_pgids)
 
+    async def test_resolve_strata_executable_prefers_bundled_control_python_and_unparked_cold_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            strata_dir = root / "strata"
+            control_dir = strata_dir / "control"
+            (control_dir / "serve").mkdir(parents=True, exist_ok=True)
+            (control_dir / "serve" / "server.py").write_text("# server\n", encoding="utf-8")
+            bundled_py = control_dir / "python" / "bin" / "python3"
+            bundled_py.parent.mkdir(parents=True, exist_ok=True)
+            bundled_py.write_bytes(b"bundled-python")
+            host_py = root / "venv" / "python"
+            host_py.parent.mkdir(parents=True, exist_ok=True)
+            host_py.write_bytes(b"host-python")
+            local_dir = root / "local_state"
+            profile = ColabProfile.t4_preset(
+                strata_dir=strata_dir,
+                host_python=host_py,
+                local_state_dir=local_dir,
+                gateway_port=_free_tcp_port(),
+            )
+            exe, mode, ctrl = cli._resolve_strata_executable(profile)
+            self.assertEqual(mode, "serve_module")
+            self.assertEqual(exe, str(bundled_py))
+            self.assertEqual(ctrl, control_dir)
+
+            profile_path = root / "profile.json"
+            profile_path.write_text(json.dumps(profile.to_dict(), indent=2), encoding="utf-8")
+            events: list[str] = []
+
+            class _FakeAdapter:
+                def __init__(self, spec, **kwargs):
+                    self.spec = spec
+                    self._ready = False
+
+                def owned_pgids(self):
+                    return set()
+
+                async def status(self):
+                    return {
+                        "ready": self._ready,
+                        "running": self._ready,
+                        "owner_id": "owner-cold-1" if self._ready else None,
+                    }
+
+                async def start(self):
+                    events.append("adapter.start")
+                    self._ready = True
+                    return {"owner_id": "owner-cold-1", "ready": True}
+
+                async def stop(self, owner_id):
+                    events.append(f"adapter.stop:{owner_id}")
+                    self._ready = False
+                    return {"stopped": True}
+
+            class _FakeHost:
+                def __init__(self, gw_cfg, **kwargs):
+                    self.local_dir = Path(kwargs["local_dir"])
+                    self.closed = False
+                    self.closing = False
+                    self.close_result = None
+                    self.bound_control_url = "http://127.0.0.1:18200"
+                    self.bound_gateway_url = "http://127.0.0.1:18100/v1"
+                    self.control_token_path = self.local_dir / "control.token"
+
+                def interactive_requests_active(self):
+                    return False
+
+                async def start(self, *, parked: bool = True, timeout_s: float = 30.0):
+                    events.append(f"host.start:parked={parked}")
+                    self.closed = True
+                    return {"host_phase": "ready", "waiting_reason": None}
+
+                async def close(self, *, timeout_s: float = 30.0):
+                    events.append("host.close")
+                    self.closed = True
+                    self.close_result = {"closed": True}
+                    return self.close_result
+
+            args = type(
+                "Args",
+                (),
+                {
+                    "colab_command": "start",
+                    "profile": profile_path,
+                    "local_dir": local_dir,
+                    "persist_dir": None,
+                    "parked": False,
+                    "ready_file": None,
+                    "startup_timeout": 120.0,
+                },
+            )()
+            with (
+                patch("adaptive_inference.colab.strata_adapter.StrataLinuxAdapter", _FakeAdapter),
+                patch("adaptive_inference.colab.colab_host.ColabHost", _FakeHost),
+            ):
+                res = await cli._colab_start(args)
+            self.assertTrue(res["closed"])
+            self.assertEqual(events, ["adapter.start", "host.start:parked=False", "host.close"])
+
 
 if __name__ == "__main__":
     unittest.main()

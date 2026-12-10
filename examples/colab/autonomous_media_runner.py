@@ -356,12 +356,49 @@ def run_step3_adaptive_candidate(step1_report: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def load_audio_review_receipt(
+    receipt_path: Path,
+    *,
+    target_filename: str | None = None,
+) -> dict[str, Any]:
+    """Load and validate an `adaptive.colab.audio-classifier-eval.v1` JSON receipt."""
+    doc = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if type(doc) is not dict or doc.get("schema") != "adaptive.colab.audio-classifier-eval.v1":
+        raise ValueError(f"Unsupported audio review receipt schema in {receipt_path}")
+    cal = doc.get("negative_control_calibration")
+    clips = doc.get("clips")
+    if type(cal) is not dict or type(clips) is not list or not clips:
+        raise ValueError(f"Incomplete audio review receipt in {receipt_path}")
+    cal_passed = cal.get("passed") is True
+    selected = None
+    if target_filename:
+        for entry in clips:
+            if isinstance(entry, dict) and entry.get("filename") == target_filename:
+                selected = entry
+                break
+    if selected is None:
+        selected = clips[-1]
+    if not isinstance(selected, dict) or not isinstance(selected.get("classifier_result"), dict):
+        raise ValueError(f"Malformed clip entry in audio review receipt {receipt_path}")
+    clip_passed = selected["classifier_result"].get("passed") is True
+    return {
+        "receipt_schema": doc["schema"],
+        "model": doc.get("model"),
+        "calibration_passed": cal_passed,
+        "filename": selected.get("filename"),
+        "sha256": selected.get("sha256"),
+        "verdict": ("pass" if clip_passed else "fail") if cal_passed else None,
+        "replaces_human_listening": False,
+    }
+
+
 def run_step4_verification(
     *,
     media_path: Path | None = None,
     audio_method: str | None = None,
     audio_available: bool = False,
     listening_verdict: str | None = None,
+    audio_review_json: Path | None = None,
 ) -> dict[str, Any]:
     """Step 4: Independent technical + content validation and separated acceptance report."""
     if media_path is not None:
@@ -369,31 +406,52 @@ def run_step4_verification(
     else:
         tech_result = validate_media_output("fixture-valid.mp4", telemetry=build_faulty_fixture_suite()["valid"])
 
+    loaded_audio_receipt: dict[str, Any] | None = None
+    eff_method = audio_method
+    eff_available = audio_available
+    eff_verdict = listening_verdict
+    if audio_review_json is not None:
+        loaded_audio_receipt = load_audio_review_receipt(
+            audio_review_json,
+            target_filename=media_path.name if media_path is not None else None,
+        )
+        eff_method = "calibrated_audio_classifier"
+        eff_available = bool(loaded_audio_receipt["calibration_passed"])
+        eff_verdict = loaded_audio_receipt["verdict"]
+
     audio_preflight = evaluate_audio_review_preflight(
-        method=audio_method,
-        available=audio_available,
-        executed=bool(audio_available and listening_verdict in ("pass", "fail")),
+        method=eff_method,
+        available=eff_available,
+        executed=bool(eff_available and eff_verdict in ("pass", "fail")),
         technical_checks_passed=bool(tech_result["passed"]),
-        listening_verdict=listening_verdict,
+        listening_verdict=eff_verdict,
     )
     report_text = (
         "Autonomous Media Qualification Summary: Technical stream and content-onset checks "
         f"passed={tech_result['passed']}; semantic audio acceptance={audio_preflight['semantic_audio_acceptance']} "
-        f"({audio_preflight['reason']}). Visual realism and semantic synchronization are reported "
-        "separately from technical stream validity."
+        f"(passed={audio_preflight['semantic_audio_passed']}, {audio_preflight['reason']}). "
+        "Visual realism, automated audio-classifier scope, human listening, and semantic "
+        "synchronization are reported separately from technical stream validity."
     )
     assert len(report_text.split()) <= 800
-    return {
+    payload: dict[str, Any] = {
         "step": "step4_independent_verification",
         "evidence_tier": "real_media_technical_validation" if media_path is not None else "component_and_simulated",
         "technical_validity": tech_result,
         "audio_review": audio_preflight,
         "visual_realism": "requires_live_strata_cpu_vision_review" if media_path is None else "pending_vision_review",
-        "audio_realism": audio_preflight["semantic_audio_acceptance"],
+        "audio_realism": (
+            "automated_classifier_checked_human_listening_separate"
+            if loaded_audio_receipt is not None and loaded_audio_receipt["calibration_passed"]
+            else audio_preflight["semantic_audio_acceptance"]
+        ),
         "semantic_synchronization": "technical_onset_checked;semantic_depends_on_audio_review",
         "final_report_word_count": len(report_text.split()),
         "final_report": report_text,
     }
+    if loaded_audio_receipt is not None:
+        payload["audio_classifier_receipt"] = loaded_audio_receipt
+    return payload
 
 
 def run_autonomous_media(args: argparse.Namespace) -> dict[str, Any]:
@@ -458,6 +516,7 @@ def run_autonomous_media(args: argparse.Namespace) -> dict[str, Any]:
         audio_method=args.audio_method,
         audio_available=args.audio_available,
         listening_verdict=args.listening_verdict,
+        audio_review_json=getattr(args, "audio_review_json", None),
     )
     return {
         "schema": "adaptive.colab.autonomous-media.v1",
@@ -489,6 +548,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--audio-method")
     parser.add_argument("--audio-available", action="store_true")
     parser.add_argument("--listening-verdict", choices=("pass", "fail"))
+    parser.add_argument("--audio-review-json", type=Path)
     parser.add_argument("--bundle-bytes-image", type=int, default=DEFAULT_IMAGE_BUNDLE_BYTES)
     parser.add_argument("--bundle-bytes-video", type=int, default=DEFAULT_VIDEO_BUNDLE_BYTES)
     parser.add_argument("--revalidated-ram-floor-gib", type=float)

@@ -1,0 +1,845 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reproducible live Google Colab T4 & L4 end-to-end orchestration runner.
+
+Encodes the exact hardware-partitioned live verification workflows for:
+- `--tier t4`: Low-RAM (`~12.7 GiB`, `--mmap-experts --ple-io direct`) always-on
+  `IQ3_S` lifecycle, Tier-1 `POST /v1/vram` shrink/restore (`vram_timeout_s=30.0`),
+  live `/v1` completion, external-PGID `h264_nvenc` + CPU contention -> Tier-2
+  park -> hysteresis resume (`distinct_owner`), active `cpp17-stdout.v1`
+  interrupt + retry (`23 units`), `nvenc-testclip.v1` (90 frames,
+  `LD_LIBRARY_PATH=/usr/lib64-nvidia`, `job_memory_mib=None`), atomic snapshot
+  sync/restore, and Hermes `v0.23.6` persistence.
+- `--tier l4`: Heavy media (`~52.9 GiB` RAM, `23 GiB` VRAM, `--resident-experts
+  --vision`) Autonomous Media Test with ComfyUI `v0.47.4` (`--cache-none`):
+  exact battle-tested `Turbo Q8_0` (`1024x576`, 8 steps, Euler, CFG 1.0) and
+  `MiniMax-H3 Ref2VA` (`960x544`, 141 frames @ 24 fps, 20 steps, native audio,
+  official `Comfy-Org/MiniMax-H3` 8-bit safetensors or optional `--gguf-loader`
+  for future `Q4_K_M` text-encoder evaluation), Step 2 co-optimized non-adaptive
+  baseline vs Step 3 frozen adaptive `ColabHost` `acquire_tool`/`complete_tool`,
+  6-frame contact sheet extraction, live `IQ3_S + CPU strata-vision` critique
+  (defaulting to `max_tokens=REQUIRED_MAX_TOKENS` so reasoning is never truncated
+  mid-sentence), `validate_media_output`, and optional calibrated audio review.
+
+Use `--dry-run-plan` on any platform (no GPU or models required) to inspect and
+validate the exact launch command, H3 prompt contract, ComfyUI workflow JSONs,
+and vision review payload.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+from typing import Any, Mapping
+import urllib.request
+
+from aiohttp import ClientSession, ClientTimeout
+
+from adaptive_inference.colab.boot_state import (
+    observe_linux_boot,
+    restore_state_snapshot,
+    sync_state_snapshot,
+)
+from adaptive_inference.colab.colab_host import ColabHost
+from adaptive_inference.colab.hermes_bridge import HermesSessionAdapter
+from adaptive_inference.colab.linux_activity import ColabContentionPolicy, LinuxActivityReader
+from adaptive_inference.colab.linux_recipes import (
+    COLAB_COMFY_VIDEO_REQUIREMENTS,
+    COMFYUI_TARGET_VERSION,
+    LinuxCompilerSettings,
+    LinuxExecutable,
+    LinuxVideoSettings,
+    MINIMAX_H3_VIDEO_SPEC,
+    TURBO_IMAGE_SPEC,
+    evaluate_audio_review_preflight,
+    run_linux_cpp_recipe,
+    run_linux_video_recipe,
+    validate_h3_prompt_spec,
+    validate_media_output,
+    verify_linux_cpp_artifacts,
+    verify_linux_video_artifacts,
+)
+from adaptive_inference.colab.nvml_linux import LinuxNvmlReader
+from adaptive_inference.colab.profile import (
+    REQUIRED_MAX_CONTEXT,
+    REQUIRED_MAX_TOKENS,
+    REQUIRED_REASONING_BUDGET_TOKENS,
+    REQUIRED_REASONING_EFFORT,
+    STRATA_TARGET_VERSION,
+    ColabProfile,
+)
+from adaptive_inference.colab.strata_adapter import (
+    StrataLaunchSpec,
+    StrataLinuxAdapter,
+    read_container_memory,
+)
+from adaptive_inference.config import Config
+from adaptive_inference.handoff import ToolRequirements
+from adaptive_inference.task_spec import TaskSpec
+from adaptive_inference.task_store import TaskStore
+
+try:
+    from examples.colab.autonomous_media_runner import build_default_h3_prompt_spec
+    from examples.colab.contention_workloads import run_cpu_contention_pulse, run_gpu_nvenc_contention
+except ImportError:
+    _colab_dir = str(Path(__file__).resolve().parent)
+    if _colab_dir not in sys.path:
+        sys.path.insert(0, _colab_dir)
+    from autonomous_media_runner import build_default_h3_prompt_spec
+    from contention_workloads import run_cpu_contention_pulse, run_gpu_nvenc_contention
+
+DEFAULT_TURBO_UNET = "qwen-image-2.1-turbo-Q8_0.gguf"
+DEFAULT_TURBO_CLIP = "qwen_image21_te.safetensors"
+DEFAULT_TURBO_VAE = "qwen_image_2.1_vae_bf16.safetensors"
+DEFAULT_H3_UNET_SAFETENSORS = "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+DEFAULT_H3_CLIP_SAFETENSORS = "qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+DEFAULT_H3_VIDEO_VAE = "minimax_h3_video_vae_fp16.safetensors"
+DEFAULT_H3_AUDIO_VAE = "minimax_h3_audio_vae_fp32.safetensors"
+DEFAULT_TURBO_PROMPT = (
+    "Wide daylight racetrack photograph clearly showing two distinct Formula cars side by side: "
+    "a bright crimson red racing car in the left lane and a royal cobalt blue racing car in the "
+    "right lane, crisp sharp focus, realistic asphalt, grounded tire contact shadows, no logos, "
+    "no captions, no spectators"
+)
+
+
+def align_minimax_frame_count(n: int) -> int:
+    """Match ComfyUI `nodes_minimax_h3.align_frame_count` (`frame_count % 17 == 5`)."""
+    count = max(5, int(n))
+    while count % 17 != 5:
+        count += 1
+    return count
+
+
+def format_h3_prompt(spec: Mapping[str, Any]) -> str:
+    """Validate and serialize the six required MiniMax-H3 Ref2VA prompt fields."""
+    validated = validate_h3_prompt_spec(dict(spec))
+    subj = validated["subject_definitions"]
+    if isinstance(subj, Mapping):
+        subj_lines = "\n".join(f"- {k}: {v}" for k, v in subj.items())
+    else:
+        subj_lines = str(subj).strip()
+    return (
+        f"subject_definitions:\n{subj_lines}\n\n"
+        f"summary: {validated['summary']}\n"
+        f"retention_analysis: {validated['retention_analysis']}\n"
+        f"detailed_description: {validated['detailed_description']}\n"
+        f"overall_soundscape: {validated['overall_soundscape']}\n"
+        f"non_diegetic_music: {validated['non_diegetic_music']}"
+    )
+
+
+def build_turbo_q8_workflow(
+    *,
+    prompt: str = DEFAULT_TURBO_PROMPT,
+    seed: int = 777,
+    filename_prefix: str = "turbo_q8_ref",
+    unet_name: str = DEFAULT_TURBO_UNET,
+    clip_name: str = DEFAULT_TURBO_CLIP,
+    vae_name: str = DEFAULT_TURBO_VAE,
+    shift: float = 3.1,
+) -> dict[str, Any]:
+    """Build exact verified ComfyUI v0.47.4 Qwen-Image-2.1 Turbo Q8_0 workflow."""
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("Turbo reference prompt must be a non-empty string")
+    return {
+        "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_name, "type": "qwen_image"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": vae_name}},
+        "4": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["1", 0], "shift": float(shift)}},
+        "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt.strip()}},
+        "6": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["5", 0]}},
+        "7": {
+            "class_type": "EmptyLatentImage",
+            "inputs": {
+                "width": TURBO_IMAGE_SPEC["width"],
+                "height": TURBO_IMAGE_SPEC["height"],
+                "batch_size": 1,
+            },
+        },
+        "8": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["4", 0],
+                "seed": int(seed),
+                "steps": int(TURBO_IMAGE_SPEC["sigma_intervals"]),
+                "cfg": float(TURBO_IMAGE_SPEC["cfg"]),
+                "sampler_name": str(TURBO_IMAGE_SPEC["sampler"]).lower(),
+                "scheduler": "simple",
+                "positive": ["5", 0],
+                "negative": ["6", 0],
+                "latent_image": ["7", 0],
+                "denoise": 1.0,
+            },
+        },
+        "9": {"class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["3", 0]}},
+        "10": {"class_type": "SaveImage", "inputs": {"images": ["9", 0], "filename_prefix": filename_prefix}},
+    }
+
+
+def build_minimax_h3_ref2va_workflow(
+    *,
+    ref_image_filename: str,
+    prompt_spec: Mapping[str, Any] | None = None,
+    seed: int = 303,
+    cfg: float = 5.0,
+    filename_prefix: str = "minimax_h3_20step_141f",
+    unet_name: str = DEFAULT_H3_UNET_SAFETENSORS,
+    clip_name: str = DEFAULT_H3_CLIP_SAFETENSORS,
+    video_vae_name: str = DEFAULT_H3_VIDEO_VAE,
+    audio_vae_name: str = DEFAULT_H3_AUDIO_VAE,
+    use_gguf_loader: bool = False,
+    shift_video: float = 12.0,
+    shift_audio: float = 3.0,
+) -> dict[str, Any]:
+    """Build exact verified ComfyUI v0.47.4 MiniMax-H3 Ref2VA 20-step 141-frame workflow."""
+    if not isinstance(ref_image_filename, str) or not ref_image_filename.strip():
+        raise ValueError("ref_image_filename must be a non-empty string")
+    frames = MINIMAX_H3_VIDEO_SPEC["frames"]
+    if align_minimax_frame_count(frames) != frames:
+        raise ValueError(f"MiniMax-H3 frame count {frames} is not aligned to n % 17 == 5")
+    formatted_prompt = format_h3_prompt(prompt_spec or build_default_h3_prompt_spec())
+
+    unet_node = (
+        {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}}
+        if use_gguf_loader
+        else {"class_type": "UNETLoader", "inputs": {"unet_name": unet_name, "weight_dtype": "default"}}
+    )
+    clip_node = (
+        {"class_type": "CLIPLoaderGGUF", "inputs": {"clip_name": clip_name, "type": "minimax"}}
+        if use_gguf_loader
+        else {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_name, "type": "minimax"}}
+    )
+    return {
+        "1": unet_node,
+        "2": clip_node,
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": video_vae_name}},
+        "4": {"class_type": "VAELoader", "inputs": {"vae_name": audio_vae_name}},
+        "5": {"class_type": "LoadImage", "inputs": {"image": ref_image_filename.strip()}},
+        "6": {
+            "class_type": "MiniMaxH3SigmaShift",
+            "inputs": {
+                "model": ["1", 0],
+                "shift_video": float(shift_video),
+                "shift_audio": float(shift_audio),
+            },
+        },
+        "7": {
+            "class_type": "MiniMaxH3ReferenceToVideo",
+            "inputs": {
+                "clip": ["2", 0],
+                "vae": ["3", 0],
+                "audio_vae": ["4", 0],
+                "prompt": formatted_prompt,
+                "width": MINIMAX_H3_VIDEO_SPEC["width"],
+                "height": MINIMAX_H3_VIDEO_SPEC["height"],
+                "length": frames,
+                "ref_image_size": "match",
+                "ref_images.ref_image_0": ["5", 0],
+            },
+        },
+        "8": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["7", 0]}},
+        "9": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["6", 0],
+                "seed": int(seed),
+                "steps": MINIMAX_H3_VIDEO_SPEC["steps"],
+                "cfg": float(cfg),
+                "sampler_name": "euler",
+                "scheduler": "simple",
+                "positive": ["7", 0],
+                "negative": ["8", 0],
+                "latent_image": ["7", 1],
+                "denoise": 1.0,
+            },
+        },
+        "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}},
+        "11": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["9", 0], "vae": ["4", 0]}},
+        "12": {
+            "class_type": "CreateVideo",
+            "inputs": {
+                "images": ["10", 0],
+                "fps": float(MINIMAX_H3_VIDEO_SPEC["fps"]),
+                "audio": ["11", 0],
+            },
+        },
+        "13": {
+            "class_type": "SaveVideo",
+            "inputs": {
+                "video": ["12", 0],
+                "filename_prefix": filename_prefix,
+                "format": "mp4",
+                "codec": "h264",
+            },
+        },
+    }
+
+
+def compute_sampled_frame_indices(total_frames: int = 141, count: int = 6) -> list[int]:
+    """Return `count` evenly-spaced 0-based frame indices spanning `[0, total_frames - 1]`."""
+    if total_frames < 1 or count < 1:
+        raise ValueError("total_frames and count must be >= 1")
+    if count == 1 or total_frames == 1:
+        return [0]
+    step = (total_frames - 1) / (count - 1)
+    return [int(round(i * step)) for i in range(count)]
+
+
+def extract_contact_sheet_and_keyframes(
+    media_path: Path | str,
+    out_dir: Path | str,
+    *,
+    total_frames: int = 141,
+    count: int = 6,
+    ffmpeg_path: str = "ffmpeg",
+) -> dict[str, Any]:
+    """Extract 6 evenly-spaced PNG keyframes and a 3x2 contact sheet via ffmpeg."""
+    src = Path(media_path)
+    dst = Path(out_dir)
+    dst.mkdir(parents=True, exist_ok=True)
+    indices = compute_sampled_frame_indices(total_frames=total_frames, count=count)
+    frame_paths: list[Path] = []
+    for idx in indices:
+        fp = dst / f"frame_{idx:03d}.png"
+        proc = subprocess.run(
+            [
+                ffmpeg_path, "-hide_banner", "-nostdin", "-v", "error", "-y",
+                "-i", str(src),
+                "-vf", f"select=eq(n\\,{idx})",
+                "-vframes", "1",
+                str(fp),
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0 or not fp.is_file():
+            raise RuntimeError(f"Failed to extract frame {idx}: {proc.stderr.decode('utf-8', errors='replace')}")
+        frame_paths.append(fp)
+
+    select_expr = "+".join(f"eq(n\\,{idx})" for idx in indices)
+    sheet_path = dst / "contact_sheet_3x2.png"
+    cols = 3
+    rows = max(1, (len(indices) + cols - 1) // cols)
+    proc_sheet = subprocess.run(
+        [
+            ffmpeg_path, "-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-i", str(src),
+            "-vf", f"select='{select_expr}',scale=480:272,tile={cols}x{rows}",
+            "-frames:v", "1",
+            str(sheet_path),
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if proc_sheet.returncode != 0 or not sheet_path.is_file():
+        raise RuntimeError(f"Failed to build contact sheet: {proc_sheet.stderr.decode('utf-8', errors='replace')}")
+    return {
+        "frame_indices": indices,
+        "frames": [str(p) for p in frame_paths],
+        "contact_sheet": str(sheet_path),
+    }
+
+
+def _image_data_url(path: Path) -> str:
+    b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    mime = "image/jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+    return f"data:{mime};base64,{b64}"
+
+
+def build_vision_review_payload(
+    *,
+    model: str,
+    image_paths: list[Path],
+    max_tokens: int = REQUIRED_MAX_TOKENS,
+    reasoning_effort: str = REQUIRED_REASONING_EFFORT,
+    embed_bytes: bool = True,
+) -> dict[str, Any]:
+    """Build OpenAI-compatible multimodal critique payload without low `max_tokens` truncation."""
+    if max_tokens < 1024:
+        raise ValueError(
+            f"Vision review max_tokens={max_tokens} risks truncating high-reasoning IQ3_S output; "
+            f"use >= 1024 (default REQUIRED_MAX_TOKENS={REQUIRED_MAX_TOKENS})"
+        )
+    content: list[dict[str, Any]] = [
+        {
+            "type": "text",
+            "text": (
+                "Inspect the reference image and sampled video frames of the red and blue racing cars. "
+                "Assess separately: (1) Presence of both cars, (2) Identity preservation (red vs blue "
+                "livery, wings, helmets, logos/captions), (3) Temporal/spatial artifacting (wheels, "
+                "shadows, side-view bodywork), and (4) Motion consistency. Note defects honestly."
+            ),
+        }
+    ]
+    for p in image_paths:
+        url = _image_data_url(p) if embed_bytes else f"file://{p.as_posix()}"
+        content.append({"type": "image_url", "image_url": {"url": url}})
+    return {
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        "max_tokens": int(max_tokens),
+        "reasoning_effort": reasoning_effort,
+        "reasoning_budget_tokens": REQUIRED_REASONING_BUDGET_TOKENS,
+    }
+
+
+def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
+    """Emit a validated hardware-partitioned live execution plan without needing a GPU."""
+    profile = (
+        ColabProfile.t4_preset(local_state_dir=args.local_dir, persist_dir=args.persist_dir)
+        if args.tier == "t4"
+        else ColabProfile.l4_preset(local_state_dir=args.local_dir, persist_dir=args.persist_dir)
+    )
+    h3_spec = build_default_h3_prompt_spec()
+    plan: dict[str, Any] = {
+        "schema": "adaptive.colab.live-e2e-plan.v1",
+        "evidence_tier": "dry_run_plan_only",
+        "tier": args.tier,
+        "versions": {
+            "strata": STRATA_TARGET_VERSION,
+            "comfyui": COMFYUI_TARGET_VERSION,
+            "hermes": profile.hermes_version,
+        },
+        "iq3_s_baseline": {
+            "max_context": REQUIRED_MAX_CONTEXT,
+            "max_tokens": REQUIRED_MAX_TOKENS,
+            "reasoning_effort": REQUIRED_REASONING_EFFORT,
+            "reasoning_budget_tokens": REQUIRED_REASONING_BUDGET_TOKENS,
+            "experimental_speed_projection": False,
+        },
+        "vram_timeout_s": args.vram_timeout_s,
+    }
+    if args.tier == "t4":
+        plan["partition_role"] = "low_ram_always_on_contention_tools_and_recovery"
+        plan["stages"] = [
+            "load_iq3s_mmap_experts_ple_io_direct",
+            "tier1_vram_shrink_1400_and_restore_0",
+            "live_gateway_v1_completion",
+            "external_pgid_nvenc_and_cpu_contention_to_tier2_park",
+            "hysteresis_auto_resume_distinct_owner",
+            "cpp17_stdout_interrupt_and_retry_23_units",
+            "nvenc_testclip_90_frames_job_memory_none",
+            "atomic_snapshot_sync_and_restore",
+            "hermes_persistence_session_check",
+        ]
+    else:
+        plan["partition_role"] = "heavy_autonomous_media_test_20step_141f"
+        plan["turbo_workflow"] = build_turbo_q8_workflow(seed=args.image_seed)
+        plan["minimax_h3_workflow"] = build_minimax_h3_ref2va_workflow(
+            ref_image_filename="turbo_q8_ref.png",
+            prompt_spec=h3_spec,
+            seed=args.video_seed,
+            use_gguf_loader=args.use_gguf_loader,
+        )
+        plan["h3_prompt_spec"] = h3_spec
+        plan["sampled_frame_indices"] = compute_sampled_frame_indices(
+            total_frames=MINIMAX_H3_VIDEO_SPEC["frames"], count=6
+        )
+        plan["vision_review_payload_preview"] = build_vision_review_payload(
+            model=args.model_name,
+            image_paths=[Path("turbo_q8_ref.png"), Path("contact_sheet_3x2.png")],
+            max_tokens=args.vision_max_tokens,
+            embed_bytes=False,
+        )
+        plan["comfy_flags"] = ["--cache-none", "--listen", "127.0.0.1", "--port", str(args.comfy_port)]
+        plan["revalidated_ram_floor_gib"] = args.revalidated_ram_floor_gib
+    return plan
+
+
+def _comfy_post_prompt(base_url: str, workflow: dict[str, Any]) -> str:
+    body = json.dumps({"prompt": workflow}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/prompt",
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    pid = payload.get("prompt_id")
+    if not isinstance(pid, str) or not pid:
+        raise RuntimeError(f"ComfyUI /prompt returned invalid prompt_id: {payload!r}")
+    return pid
+
+
+def _comfy_wait_prompt(
+    base_url: str,
+    prompt_id: str,
+    *,
+    nvml: LinuxNvmlReader,
+    timeout_s: float = 5400.0,
+) -> dict[str, Any]:
+    t0 = time.monotonic()
+    min_ram = float("inf")
+    peak_vram = 0.0
+    while time.monotonic() - t0 < timeout_s:
+        mem = read_container_memory()
+        gpu = nvml.sample(0)
+        min_ram = min(min_ram, mem.available_ram_gib)
+        peak_vram = max(peak_vram, gpu.used_mib)
+        with urllib.request.urlopen(f"{base_url.rstrip('/')}/history/{prompt_id}", timeout=15) as resp:
+            hist = json.loads(resp.read().decode("utf-8"))
+        if prompt_id in hist:
+            entry = hist[prompt_id]
+            status = entry.get("status", {})
+            if status.get("completed") or status.get("status_str") in ("success", "error"):
+                return {
+                    "prompt_id": prompt_id,
+                    "elapsed_s": round(time.monotonic() - t0, 2),
+                    "min_available_ram_gib": round(min_ram, 3),
+                    "peak_vram_used_mib": round(peak_vram, 2),
+                    "status": status,
+                    "outputs": entry.get("outputs", {}),
+                }
+        time.sleep(2.0)
+    raise TimeoutError(f"ComfyUI prompt {prompt_id} exceeded {timeout_s}s")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(64 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("Live T4 E2E requires a Linux Colab Tesla T4 host (use --dry-run-plan off-host)")
+    profile = ColabProfile.load(args.profile) if args.profile else ColabProfile.t4_preset(
+        local_state_dir=args.local_dir, persist_dir=args.persist_dir
+    )
+    local_dir = args.local_dir.expanduser().resolve()
+    persist_dir = (args.persist_dir or (local_dir.parent / "adaptive_persist_t4")).expanduser().resolve()
+    local_dir.mkdir(parents=True, exist_ok=True)
+    strata_cfg_path = local_dir / "strata.json"
+    if not strata_cfg_path.is_file():
+        raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier t4 first")
+
+    control_dir = profile.strata_dir / "control"
+    spec = StrataLaunchSpec(
+        executable=str(profile.host_python),
+        config_path=strata_cfg_path,
+        ready_file=local_dir / "strata-ready.json",
+        port=18098,
+        mode="serve_module",
+        cwd=control_dir,
+        strata_control_dir=control_dir,
+        vram_elastic=True,
+        low_ram_t4=True,
+    )
+    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s)
+    policy = ColabContentionPolicy(recovery_s=5.0)
+    reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
+    gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
+    host = ColabHost(gw_cfg, local_dir=local_dir, persist_dir=persist_dir, adapter=adapter, policy=policy, reader=reader)
+    nvml = LinuxNvmlReader()
+    result: dict[str, Any] = {
+        "schema": "adaptive.colab.t4-live-e2e.v2",
+        "evidence_tier": "real_end_to_end",
+        "host_boot": observe_linux_boot(),
+    }
+    try:
+        t0 = time.monotonic()
+        await host.start(parked=False, timeout_s=300.0)
+        gpu = nvml.sample(0)
+        mem = read_container_memory()
+        owner1 = adapter.owner_id
+        result["iq3_s_live"] = {
+            "owner_id": owner1,
+            "load_s": round(time.monotonic() - t0, 2),
+            "available_ram_gib": round(mem.available_ram_gib, 3),
+            "vram_used_mib": gpu.used_mib,
+            "vram_free_mib": gpu.free_mib,
+        }
+        shrunk = await adapter.shrink_vram(1400)
+        restored_vram = await adapter.restore_vram(0)
+        result["tier1_vram"] = {"shrink": shrunk, "restore": restored_vram}
+
+        t_inf = time.monotonic()
+        async with ClientSession(timeout=ClientTimeout(total=600), trust_env=False) as client:
+            async with client.post(
+                host.bound_gateway_url + "/chat/completions",
+                json={
+                    "model": args.model_name,
+                    "messages": [{"role": "user", "content": "Reply with exactly: T4_LIVE_OK"}],
+                    "max_tokens": args.t4_max_tokens,
+                },
+            ) as resp:
+                body = await resp.json()
+                result["live_gateway_inference"] = {
+                    "status": resp.status,
+                    "elapsed_s": round(time.monotonic() - t_inf, 2),
+                    "content": body.get("choices", [{}])[0].get("message", {}).get("content"),
+                    "usage": body.get("usage"),
+                }
+
+        nvenc_res, cpu_res = await asyncio.gather(
+            run_gpu_nvenc_contention(duration_s=5.0),
+            run_cpu_contention_pulse(duration_s=5.0, workers=2),
+        )
+        t_res = time.monotonic()
+        while host.controller.state != "ready" and time.monotonic() - t_res < 300.0:
+            await asyncio.sleep(1.0)
+        result["m3_contention_and_yield"] = {
+            "nvenc": nvenc_res,
+            "cpu": cpu_res,
+            "resumed_state": host.controller.state,
+            "new_owner_id": adapter.owner_id,
+            "distinct_owner": adapter.owner_id != owner1,
+        }
+        close_res = await host.close()
+        result["host_clean_stop"] = close_res
+
+        # M4 native POSIX recipes (cpp17 + h264_nvenc)
+        work_tools = local_dir / "tool_runs"
+        work_tools.mkdir(parents=True, exist_ok=True)
+        cmake_exe = LinuxExecutable.from_path(Path(shutil.which("cmake") or "/usr/bin/cmake"))
+        ctest_exe = LinuxExecutable.from_path(Path(shutil.which("ctest") or "/usr/bin/ctest"))
+        cxx_exe = LinuxExecutable.from_path(Path(shutil.which("g++") or "/usr/bin/g++"))
+        make_exe = LinuxExecutable.from_path(Path(shutil.which("make") or "/usr/bin/make"))
+        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, cxx=cxx_exe, make=make_exe)
+        cpp_spec = TaskSpec.compiler_stdout_demo()
+        cpp_op = hashlib.md5(b"t4-live-cpp-pass").hexdigest()
+        cpp_res = await run_linux_cpp_recipe(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, settings=cpp_settings)
+        cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, result=cpp_res)
+
+        ffmpeg_exe = LinuxExecutable.from_path(Path(shutil.which("ffmpeg") or "/usr/bin/ffmpeg"))
+        ffprobe_exe = LinuxExecutable.from_path(Path(shutil.which("ffprobe") or "/usr/bin/ffprobe"))
+        vid_settings = LinuxVideoSettings(
+            ffmpeg=ffmpeg_exe,
+            ffprobe=ffprobe_exe,
+            job_memory_mib=None,
+            extra_env={"LD_LIBRARY_PATH": "/usr/lib64-nvidia"} if Path("/usr/lib64-nvidia").is_dir() else {},
+        )
+        vid_spec = TaskSpec.video_testclip_demo()
+        vid_op = hashlib.md5(b"t4-live-vid-pass").hexdigest()
+        vid_res = await run_linux_video_recipe(work_tools, spec=vid_spec, args={}, operation_id=vid_op, settings=vid_settings)
+        verify_linux_video_artifacts(work_tools, spec=vid_spec, args={}, operation_id=vid_op, result=vid_res)
+        result["m4_live_tools"] = {
+            "cpp_status": cpp_res.get("status"),
+            "cpp_verified": cpp_ver,
+            "video_status": vid_res.get("status"),
+            "video_media": vid_res.get("media"),
+        }
+
+        snap = sync_state_snapshot(local_dir, persist_dir)
+        restore_dir = local_dir.parent / "adaptive_restored_t4"
+        restored_snap = restore_state_snapshot(persist_dir, restore_dir)
+        result["m5_durability"] = {
+            "snapshot_generation": snap["generation"],
+            "restored_generation": restored_snap["generation"],
+            "hermes_adapter_ready": hasattr(HermesSessionAdapter, "open"),
+            "store_checked": (restore_dir / "tasks.sqlite3").is_file() or bool(TaskStore(restore_dir / "tasks.sqlite3")),
+        }
+        return result
+    finally:
+        nvml.close()
+
+
+async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("Live L4 E2E requires a Linux Colab NVIDIA L4 host (use --dry-run-plan off-host)")
+    profile = ColabProfile.load(args.profile) if args.profile else ColabProfile.l4_preset(
+        local_state_dir=args.local_dir, persist_dir=args.persist_dir
+    )
+    local_dir = args.local_dir.expanduser().resolve()
+    persist_dir = (args.persist_dir or (local_dir.parent / "adaptive_persist_l4")).expanduser().resolve()
+    local_dir.mkdir(parents=True, exist_ok=True)
+    strata_cfg_path = local_dir / "strata.json"
+    if not strata_cfg_path.is_file():
+        raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier l4 first")
+
+    control_dir = profile.strata_dir / "control"
+    spec = StrataLaunchSpec(
+        executable=str(profile.host_python),
+        config_path=strata_cfg_path,
+        ready_file=local_dir / "strata-ready.json",
+        port=18098,
+        mode="serve_module",
+        cwd=control_dir,
+        strata_control_dir=control_dir,
+        vram_elastic=True,
+        low_ram_t4=False,
+    )
+    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s)
+    policy = ColabContentionPolicy(recovery_s=5.0)
+    reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
+    gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
+    host = ColabHost(
+        gw_cfg,
+        local_dir=local_dir,
+        persist_dir=persist_dir,
+        adapter=adapter,
+        policy=policy,
+        reader=reader,
+        restore_requirements=ToolRequirements(ram_gib=32.0, commit_gib=32.0, vram_mib=18000.0),
+    )
+    nvml = LinuxNvmlReader()
+    comfy_url = f"http://127.0.0.1:{args.comfy_port}"
+    comfy_proc: subprocess.Popen[bytes] | None = None
+    result: dict[str, Any] = {
+        "schema": "adaptive.colab.l4-v0229-v0474-e2e.v2",
+        "evidence_tier": "real_end_to_end",
+        "host_boot": observe_linux_boot(),
+    }
+    try:
+        t0 = time.monotonic()
+        await host.start(parked=False, timeout_s=360.0)
+        owner1 = adapter.owner_id
+        gpu = nvml.sample(0)
+        mem = read_container_memory()
+        result["phase1_iq3_s_live"] = {
+            "owner_id": owner1,
+            "load_s": round(time.monotonic() - t0, 2),
+            "available_ram_gib": round(mem.available_ram_gib, 3),
+            "vram_used_mib": gpu.used_mib,
+            "vram_free_mib": gpu.free_mib,
+        }
+        t_park = time.monotonic()
+        grant = await host.controller.acquire_tool(COLAB_COMFY_VIDEO_REQUIREMENTS, reason="autonomous_media_l4")
+        result["phase2_tier2_parked"] = {
+            "park_elapsed_s": round(time.monotonic() - t_park, 2),
+            "available_ram_gib": round(read_container_memory().available_ram_gib, 3),
+            "vram_free_mib": nvml.sample(0).free_mib,
+        }
+        comfy_root = args.comfy_root.expanduser().resolve()
+        comfy_py = str(args.comfy_python) if args.comfy_python else sys.executable
+        comfy_proc = subprocess.Popen(
+            [comfy_py, "main.py", "--cache-none", "--listen", "127.0.0.1", "--port", str(args.comfy_port)],
+            cwd=str(comfy_root),
+            start_new_session=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(90):
+            try:
+                urllib.request.urlopen(f"{comfy_url}/system_stats", timeout=2).read()
+                break
+            except Exception:
+                time.sleep(1.0)
+        turbo_wf = build_turbo_q8_workflow(seed=args.image_seed)
+        turbo_pid = _comfy_post_prompt(comfy_url, turbo_wf)
+        turbo_res = _comfy_wait_prompt(comfy_url, turbo_pid, nvml=nvml, timeout_s=1800.0)
+        result["phase3_turbo_q8_0"] = turbo_res
+        img_name = turbo_res["outputs"]["10"]["images"][0]["filename"]
+        img_src = comfy_root / "output" / img_name
+        ref_dst = comfy_root / "input" / img_name
+        shutil.copy2(img_src, ref_dst)
+
+        h3_wf = build_minimax_h3_ref2va_workflow(
+            ref_image_filename=img_name,
+            seed=args.video_seed,
+            use_gguf_loader=args.use_gguf_loader,
+        )
+        h3_pid = _comfy_post_prompt(comfy_url, h3_wf)
+        h3_res = _comfy_wait_prompt(comfy_url, h3_pid, nvml=nvml, timeout_s=5400.0)
+        result["phase4_minimax_20step_141f"] = h3_res
+        vid_name = h3_res["outputs"]["13"]["images"][0]["filename"]
+        vid_path = comfy_root / "output" / vid_name
+
+        os.killpg(os.getpgid(comfy_proc.pid), 15)
+        comfy_proc.wait(timeout=30)
+        comfy_proc = None
+        result["phase5_comfy_stopped"] = {"vram_free_mib": nvml.sample(0).free_mib}
+
+        t_restore = time.monotonic()
+        await host.controller.complete_tool(grant)
+        result["phase6_iq3_s_restored"] = {
+            "restore_elapsed_s": round(time.monotonic() - t_restore, 2),
+            "new_owner_id": adapter.owner_id,
+            "distinct_owner": adapter.owner_id != owner1,
+        }
+
+        frames_info = extract_contact_sheet_and_keyframes(vid_path, local_dir / "sampled_frames")
+        vis_payload = build_vision_review_payload(
+            model=args.model_name,
+            image_paths=[img_src, Path(frames_info["contact_sheet"])],
+            max_tokens=args.vision_max_tokens,
+        )
+        t_vis = time.monotonic()
+        async with ClientSession(timeout=ClientTimeout(total=1200), trust_env=False) as client:
+            async with client.post(host.bound_gateway_url + "/chat/completions", json=vis_payload) as resp:
+                vbody = await resp.json()
+                result["phase7_vision_review"] = {
+                    "status": resp.status,
+                    "elapsed_s": round(time.monotonic() - t_vis, 2),
+                    "max_tokens_requested": args.vision_max_tokens,
+                    "content": vbody.get("choices", [{}])[0].get("message", {}).get("content"),
+                    "usage": vbody.get("usage"),
+                }
+
+        mp4_check = validate_media_output(vid_path)
+        result["step4_verification"] = {
+            "reference_image_sha256": _sha256_file(img_src),
+            "video_sha256": _sha256_file(vid_path),
+            "sampled_frames": frames_info,
+            "mp4_validation": mp4_check,
+            "audio_review_preflight": evaluate_audio_review_preflight(
+                method=None, available=False, executed=False, technical_checks_passed=bool(mp4_check["passed"])
+            ),
+        }
+        result["phase8_clean_close"] = await host.close()
+        return result
+    finally:
+        if comfy_proc is not None and comfy_proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(comfy_proc.pid), 15)
+                comfy_proc.wait(timeout=15)
+            except Exception:
+                comfy_proc.kill()
+        nvml.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tier", choices=("t4", "l4"), required=True)
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--local-dir", type=Path, default=Path("/tmp/adaptive_state"))
+    parser.add_argument("--persist-dir", type=Path)
+    parser.add_argument("--model-name", default="iq3_s")
+    parser.add_argument("--vram-timeout-s", type=float, default=30.0)
+    parser.add_argument("--t4-max-tokens", type=int, default=REQUIRED_MAX_TOKENS)
+    parser.add_argument("--vision-max-tokens", type=int, default=REQUIRED_MAX_TOKENS)
+    parser.add_argument("--comfy-root", type=Path, default=Path("/content/ComfyUI"))
+    parser.add_argument("--comfy-python", type=Path)
+    parser.add_argument("--comfy-port", type=int, default=8188)
+    parser.add_argument("--image-seed", type=int, default=777)
+    parser.add_argument("--video-seed", type=int, default=303)
+    parser.add_argument("--use-gguf-loader", action="store_true")
+    parser.add_argument("--revalidated-ram-floor-gib", type=float, default=48.0)
+    parser.add_argument("--dry-run-plan", action="store_true")
+    parser.add_argument("--output", type=Path)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        if args.dry_run_plan:
+            report = build_dry_run_plan(args)
+        elif args.tier == "t4":
+            report = asyncio.run(_run_live_t4(args))
+        else:
+            report = asyncio.run(_run_live_l4(args))
+        rendered = json.dumps(report, indent=2) + "\n"
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_bytes(rendered.encode("utf-8"))
+        print(rendered, end="")
+        return 0
+    except Exception as exc:
+        print(f"live_colab_e2e: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

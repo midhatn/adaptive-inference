@@ -6,8 +6,8 @@
       "source": "src/adaptive_inference/colab/__init__.py"
     },
     "colab/boot_state.py": {
-      "ast_sha256": "f0e8f83726d0325754d6b2da22182d9204d8b7e33ecb2a41c5832f98f42d2113",
-      "sha256": "e15bdf1e8f6660c2c74de180238fe9371c17d1057580b92eb56bdfd49d125ba2",
+      "ast_sha256": "d35daf1df40e24c1ffd7bb28cfefd56c49021f3fdff243e5ea72c2b809ca95ca",
+      "sha256": "dc91ebc86c3f30cd085f2af7119190f5db065d70e514b8bf4e337600e3cdfa9b",
       "source": "src/adaptive_inference/colab/boot_state.py"
     },
     "colab/colab_host.py": {
@@ -16,13 +16,13 @@
       "source": "src/adaptive_inference/colab/colab_host.py"
     },
     "colab/hermes_bridge.py": {
-      "ast_sha256": "cdcd35ca4cc87ed751e0dbdf0a92ecafe2e219dae8ea4a5e04a43f672f75cc22",
-      "sha256": "83d0717447e7d28fb598f63e6e792474d545a0a6f462c499a42296906b5e4985",
+      "ast_sha256": "8696254ec560ec6126c4b741005fe87f61b76fa84d62f4456c252f5154bc4805",
+      "sha256": "9288825a638a1842dd433c9fe8cbd9b6a60512ff285dc170dbdb420294c63d71",
       "source": "src/adaptive_inference/colab/hermes_bridge.py"
     },
     "colab/linux_activity.py": {
-      "ast_sha256": "1c74c9dbf397b2efce492de09e162dadf54319547e825b1613cb2a0a92a0b493",
-      "sha256": "148985434365a2a9c12089b88d0311de37549297175a9d8f97f73226cfcefa4a",
+      "ast_sha256": "8f5bdf9f485b5d783e5c33f437a729b3fc4ec42b8ccad6a62646bbd1d691e16c",
+      "sha256": "0af81799c1703912a076a60ee39ad60d3903350972d2bb64900b33da4b92108a",
       "source": "src/adaptive_inference/colab/linux_activity.py"
     },
     "colab/linux_recipes.py": {
@@ -135,8 +135,8 @@
       "predecessor_ast_sha256": "04bf89298b6d4871412fe549e2f1b57e5542a06779c59524d3cffe772c380e30",
       "predecessor_sha256": "a13d6c2c52445884f2ee9897eb7fadb75188339be4472db98bd760c18bce5ecf",
       "predecessor_source": "provenance/colab-linux-runtime/predecessor/src/adaptive_inference/cli.py",
-      "successor_ast_sha256": "8504cce9524cfb957357365bd6445be1e5685ae1ec6e969431c7a1c9d125531e",
-      "successor_sha256": "533987e965751a029ccf1d4aca64de5d605668e453676f2ed831816408d7e7cc"
+      "successor_ast_sha256": "97680d232f62ebb743b6368357a682a0faefefb2e43189e0aa94ef6d695d6ed2",
+      "successor_sha256": "663eca8b421b1d605f85c4e0c0766a80dbceda3abbe1c85383ec3c219ce1b730"
     },
     "tests/continuation_timeout_lineage.py": {
       "predecessor_ast_sha256": "b181eac994afa1c43ea8e5728d00a8ba8bf8a6b3e92d99327aee68234c608132",

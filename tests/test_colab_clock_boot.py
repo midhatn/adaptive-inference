@@ -334,6 +334,38 @@ class FuseGuardAndSnapshotTests(unittest.TestCase):
                 with self.assertRaises(NonLocalStorageError):
                     assert_local_posix_storage("/content/local/../drive/MyDrive/db", proc_mounts_path=mounts)
 
+    def test_sync_state_snapshot_excludes_transient_control_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            local_dir = root / "local"
+            persist_dir = root / "persist"
+            local_dir.mkdir()
+            (local_dir / "control.token").write_text("ephemeral-secret-token\n", encoding="utf-8")
+            (local_dir / "control-state.json").write_text('{"host_pid": 999}\n', encoding="utf-8")
+            (local_dir / "host.lock").write_text("", encoding="utf-8")
+            (local_dir / "runtime-owner.json").write_text('{"owner_id": "stale"}\n', encoding="utf-8")
+            (local_dir / "colab-profile.json").write_text('{"tier": "t4"}\n', encoding="utf-8")
+            store = TaskStore(local_dir / "tasks.sqlite3")
+            store.create("t-snap", "Keep durable state only", max_attempts=2)
+
+            meta = sync_state_snapshot(
+                local_dir,
+                persist_dir,
+                statfs_fn=lambda _p: "overlay",
+                utc_now_ns=lambda: 987654321,
+            )
+            self.assertIn("tasks.sqlite3", meta["files"])
+            self.assertIn("colab-profile.json", meta["files"])
+            self.assertNotIn("control.token", meta["files"])
+            self.assertNotIn("control-state.json", meta["files"])
+            self.assertNotIn("host.lock", meta["files"])
+            self.assertNotIn("runtime-owner.json", meta["files"])
+            snap_dir = Path(meta["snapshot_dir"])
+            self.assertFalse((snap_dir / "control.token").exists())
+            self.assertFalse((snap_dir / "control-state.json").exists())
+            self.assertFalse((snap_dir / "host.lock").exists())
+            self.assertFalse((snap_dir / "runtime-owner.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

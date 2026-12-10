@@ -311,6 +311,124 @@ class HermesInstallationAndSessionTests(unittest.TestCase):
             with self.assertRaises(ReconciliationRequired):
                 HermesSessionAdapter(object(), read_only=True)
 
+    def test_session_adapter_supports_hermes_v0236_persistence_store_and_contextmanager(self):
+        import contextlib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            db_path = root / "state.db"
+            conn = sqlite3.connect(db_path)
+            conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY)")
+            conn.commit()
+            conn.close()
+
+            lifecycle: list[str] = []
+            appended: list[tuple] = []
+            leases: list[tuple] = []
+
+            class _FakeConvMsg:
+                def __init__(self, role: str, content: str, row_id: int) -> None:
+                    self.role = role
+                    self.content = content
+                    self.row_id = row_id
+
+                def as_openai_message(self) -> dict:
+                    return {"role": self.role, "content": self.content, "_row_id": self.row_id}
+
+            class _FakePersistence:
+                def __init__(self, *, read_only: bool) -> None:
+                    self.read_only = read_only
+                    self.lineage = types.SimpleNamespace(
+                        resolve_resume_target=lambda sid: "sess-shifted" if sid == "shifted" else sid,
+                    )
+                    self.messages = types.SimpleNamespace(
+                        read_conversation=lambda sid: (_FakeConvMsg("user", "hello", 1),),
+                        append=lambda sid, msg, *, turn_lease_holder=None: (
+                            appended.append((sid, msg, turn_lease_holder)) or 42
+                        ),
+                    )
+                    self.coordination = types.SimpleNamespace(
+                        try_acquire_turn_lease=lambda *, session_id, holder, ttl_seconds=300.0, patience_s=None: (
+                            leases.append(("acq", session_id, holder, patience_s)) or True
+                        ),
+                        release_turn_lease=lambda *, session_id, holder: leases.append(
+                            ("rel", session_id, holder)
+                        ),
+                    )
+
+                def close(self) -> None:
+                    lifecycle.append(f"close:ro={self.read_only}")
+
+            @contextlib.contextmanager
+            def _open_reader(target):
+                lifecycle.append(f"reader_enter:{Path(target).name}")
+                handle = _FakePersistence(read_only=True)
+                try:
+                    yield handle
+                finally:
+                    handle.close()
+                    lifecycle.append("reader_exit")
+
+            def _profile_scope(*, home=None):
+                return types.SimpleNamespace(hermes_home_key=str(home), profile_dir=Path(home))
+
+            def _open_persistence(scope, *, eager: bool = False):
+                lifecycle.append(f"writer_open:{scope.profile_dir.name}:eager={eager}")
+                return _FakePersistence(read_only=False)
+
+            pa_v0236 = types.SimpleNamespace(
+                profile_scope=_profile_scope,
+                open_persistence=_open_persistence,
+                open_persistence_reader=_open_reader,
+            )
+
+            with HermesSessionAdapter.open(
+                db_path, persistence_assembly=pa_v0236, read_only=True, verify_local_posix=False
+            ) as ro:
+                self.assertEqual(
+                    ro.native_history("sess-1"),
+                    [{"role": "user", "content": "hello", "_row_id": 1}],
+                )
+                with self.assertRaises(ReconciliationRequired):
+                    ro.native_history("shifted")
+                with self.assertRaises(ReconciliationRequired):
+                    ro.append_tool_message(
+                        "sess-1",
+                        content="x",
+                        tool_name="read_file",
+                        tool_call_id="c1",
+                        turn_lease_holder="h1",
+                    )
+
+            with HermesSessionAdapter.open(
+                db_path, persistence_assembly=pa_v0236, read_only=False, verify_local_posix=False
+            ) as rw:
+                self.assertTrue(rw.acquire_turn_lease("sess-1", "h1", wait_seconds=1.5))
+                row_id = rw.append_tool_message(
+                    "sess-1",
+                    content="23 units",
+                    tool_name="build_and_test",
+                    tool_call_id="tc-1",
+                    turn_lease_holder="h1",
+                )
+                self.assertEqual(row_id, 42)
+                rw.release_turn_lease("sess-1", "h1")
+
+            self.assertIn("reader_exit", lifecycle)
+            self.assertIn("close:ro=False", lifecycle)
+            self.assertEqual(leases, [("acq", "sess-1", "h1", 1.5), ("rel", "sess-1", "h1")])
+            self.assertEqual(len(appended), 1)
+            self.assertEqual(appended[0][2], "h1")
+
+            # Deprecated SessionDB lacking turn-lease fencing remains strictly refused
+            legacy_no_lease = types.SimpleNamespace(
+                resolve_session_id=lambda s: s,
+                get_messages_as_conversation=lambda s: [],
+                append_message=lambda *a, **k: 1,
+            )
+            with self.assertRaises(ReconciliationRequired):
+                HermesSessionAdapter(legacy_no_lease, read_only=False)
+
     def test_register_colab_tools_registers_read_write_and_recipe_tool(self):
         recorded: list[dict] = []
 

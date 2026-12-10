@@ -374,23 +374,55 @@ def _verify_sqlite_file(db_path: Path) -> None:
 class HermesSessionAdapter:
     """Signature-safe adapter for Hermes v0.23.6 `persistence_assembly` & `SessionDB`.
 
-    Supports both `persistence_assembly.open_persistence_reader` /
-    `open_persistence` and `hermes_state.SessionDB(db_path=..., read_only=...)`,
-    while refusing unverified or non-local/FUSE SQLite files.
+    Supports:
+    - Real Hermes v0.23.6 `persistence_assembly` (`profile_scope(home=...)` +
+      `open_persistence(scope)` / `@contextmanager open_persistence_reader(target)`)
+      exposing repository protocols (`lineage`, `messages`, `coordination`).
+    - Flat `SessionDB`-shaped handles that implement exact lineage resolution,
+      conversation reads, and turn-lease fencing (`REQUIRED_READ_METHODS` +
+      `REQUIRED_LEASE_METHODS`).
+
+    Refuses unverified handles lacking turn-lease fencing and non-local/FUSE SQLite files.
     """
 
     REQUIRED_READ_METHODS = ("resolve_resume_session_id", "get_messages_as_conversation")
     REQUIRED_LEASE_METHODS = ("acquire_session_turn_lease", "release_session_turn_lease")
 
-    def __init__(self, db: Any, *, read_only: bool = True) -> None:
-        self._validate_db_interface(db, read_only=read_only)
+    def __init__(
+        self,
+        db: Any,
+        *,
+        read_only: bool = True,
+        close_callback: Callable[[], Any] | None = None,
+    ) -> None:
+        self._mode = self._validate_db_interface(db, read_only=read_only)
         self.db = db
         self.read_only = bool(read_only)
+        self._close_callback = close_callback
+
+    @staticmethod
+    def _is_persistence_store(db: Any) -> bool:
+        lineage = getattr(db, "lineage", None)
+        messages = getattr(db, "messages", None)
+        coordination = getattr(db, "coordination", None)
+        return (
+            lineage is not None
+            and messages is not None
+            and coordination is not None
+            and callable(getattr(lineage, "resolve_resume_target", None))
+            and callable(getattr(messages, "read_conversation", None))
+            and callable(getattr(coordination, "try_acquire_turn_lease", None))
+            and callable(getattr(coordination, "release_turn_lease", None))
+        )
 
     @classmethod
-    def _validate_db_interface(cls, db: Any, *, read_only: bool) -> None:
+    def _validate_db_interface(cls, db: Any, *, read_only: bool) -> str:
         if db is None:
             raise ReconciliationRequired("SessionDB instance cannot be None")
+        if cls._is_persistence_store(db):
+            if not read_only and not callable(getattr(db.messages, "append", None)):
+                raise ReconciliationRequired("Writable PersistenceStore missing messages.append")
+            return "persistence_store"
         for method in cls.REQUIRED_READ_METHODS + cls.REQUIRED_LEASE_METHODS:
             if not callable(getattr(db, method, None)):
                 raise ReconciliationRequired(
@@ -398,6 +430,18 @@ class HermesSessionAdapter:
                 )
         if not read_only and not callable(getattr(db, "append_message", None)):
             raise ReconciliationRequired("Writable SessionDB missing append_message")
+        return "session_db"
+
+    def close(self) -> None:
+        cb, self._close_callback = self._close_callback, None
+        if cb is not None:
+            cb()
+
+    def __enter__(self) -> HermesSessionAdapter:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     @classmethod
     def open(
@@ -411,7 +455,7 @@ class HermesSessionAdapter:
         proc_mounts_path: Path | str = Path("/proc/mounts"),
         statfs_fn: Callable[[Path], str] | None = None,
     ) -> HermesSessionAdapter:
-        """Open and verify a Hermes v0.23.6 SessionDB cleanly on local POSIX disk."""
+        """Open and verify a Hermes v0.23.6 persistence handle cleanly on local POSIX disk."""
         if verify_local_posix:
             assert_local_posix_storage(
                 db_path, proc_mounts_path=proc_mounts_path, statfs_fn=statfs_fn
@@ -420,11 +464,45 @@ class HermesSessionAdapter:
         _verify_sqlite_file(target)
 
         db: Any = None
+        close_cb: Callable[[], Any] | None = None
         if persistence_assembly is not None:
-            if read_only and callable(getattr(persistence_assembly, "open_persistence_reader", None)):
-                db = persistence_assembly.open_persistence_reader(target)
-            elif not read_only and callable(getattr(persistence_assembly, "open_persistence", None)):
-                db = persistence_assembly.open_persistence(target)
+            reader_fn = getattr(persistence_assembly, "open_persistence_reader", None)
+            writer_fn = getattr(persistence_assembly, "open_persistence", None)
+            if read_only and callable(reader_fn):
+                opened = reader_fn(target)
+                if (
+                    callable(getattr(opened, "__enter__", None))
+                    and callable(getattr(opened, "__exit__", None))
+                    and not callable(getattr(opened, "close", None))
+                ):
+                    db = opened.__enter__()
+                    close_cb = lambda _cm=opened: _cm.__exit__(None, None, None)
+                else:
+                    db = opened
+                    if callable(getattr(db, "close", None)):
+                        close_cb = db.close
+            elif not read_only and callable(writer_fn):
+                try:
+                    writer_params = inspect.signature(writer_fn).parameters
+                except (TypeError, ValueError):
+                    writer_params = {}
+                scope_fn = getattr(persistence_assembly, "profile_scope", None)
+                first_param = next(iter(writer_params), None)
+                if first_param == "scope" and callable(scope_fn):
+                    home_dir = (
+                        target.parent
+                        if target.is_file() or target.suffix in {".db", ".sqlite", ".sqlite3"}
+                        else target
+                    )
+                    scope = scope_fn(home=home_dir)
+                    if "eager" in writer_params:
+                        db = writer_fn(scope, eager=True)
+                    else:
+                        db = writer_fn(scope)
+                else:
+                    db = writer_fn(target)
+                if callable(getattr(db, "close", None)):
+                    close_cb = db.close
             elif callable(getattr(persistence_assembly, "SessionDB", None)):
                 session_db_cls = persistence_assembly.SessionDB
 
@@ -447,9 +525,67 @@ class HermesSessionAdapter:
                     db = session_db_cls(target, readonly=read_only)
                 else:
                     db = session_db_cls(target)
-        return cls(db, read_only=read_only)
+            if callable(getattr(db, "close", None)):
+                close_cb = db.close
+
+        try:
+            return cls(db, read_only=read_only, close_callback=close_cb)
+        except BaseException:
+            if close_cb is not None:
+                try:
+                    close_cb()
+                except Exception:
+                    pass
+            raise
+
+    @staticmethod
+    def _coerce_conversation_row(row: Any) -> dict[str, Any]:
+        if isinstance(row, dict):
+            return dict(row)
+        as_openai = getattr(row, "as_openai_message", None)
+        if callable(as_openai):
+            converted = as_openai()
+            if isinstance(converted, Mapping):
+                return dict(converted)
+        if isinstance(row, Mapping):
+            return dict(row)
+        role = getattr(row, "role", None)
+        if isinstance(role, str) and hasattr(row, "content"):
+            out: dict[str, Any] = {"role": role, "content": getattr(row, "content")}
+            row_id = getattr(row, "row_id", None)
+            if row_id is not None:
+                out["_row_id"] = row_id
+            return out
+        raise ReconciliationRequired(
+            f"Unsupported Hermes conversation message entry type: {type(row).__name__}"
+        )
 
     def native_history(self, session_id: str) -> list[dict[str, Any]]:
+        if self._mode == "persistence_store":
+            resolved = self.db.lineage.resolve_resume_target(session_id)
+            if str(resolved) != session_id:
+                raise ReconciliationRequired(
+                    f"Session lineage changed ({session_id!r} -> {resolved!r}); refusing guess"
+                )
+            fn = self.db.messages.read_conversation
+            try:
+                params = inspect.signature(fn).parameters
+            except (TypeError, ValueError):
+                params = {}
+            rows: Any = None
+            if "request" in params:
+                try:
+                    from persistence.conversation.messages import ConversationRequest  # type: ignore[import-not-found]
+                except ImportError:
+                    ConversationRequest = None
+                if ConversationRequest is not None:
+                    rows = fn(session_id, ConversationRequest(include_row_ids=True))
+            if rows is None:
+                rows = fn(session_id)
+            if not isinstance(rows, (list, tuple)):
+                raise ReconciliationRequired("PersistenceStore conversation history must be a sequence")
+            return [self._coerce_conversation_row(item) for item in rows]
+
         resolved = self.db.resolve_resume_session_id(session_id)
         if resolved != session_id:
             raise ReconciliationRequired(
@@ -476,6 +612,17 @@ class HermesSessionAdapter:
         *,
         wait_seconds: float = 0.0,
     ) -> bool:
+        if self._mode == "persistence_store":
+            fn = self.db.coordination.try_acquire_turn_lease
+            try:
+                params = inspect.signature(fn).parameters
+            except (TypeError, ValueError):
+                params = {}
+            kwargs: dict[str, Any] = {"session_id": session_id, "holder": holder}
+            if "patience_s" in params and wait_seconds > 0:
+                kwargs["patience_s"] = float(wait_seconds)
+            return bool(fn(**kwargs))
+
         fn = self.db.acquire_session_turn_lease
         try:
             sig = inspect.signature(fn)
@@ -491,6 +638,8 @@ class HermesSessionAdapter:
         return bool(acquired)
 
     def release_turn_lease(self, session_id: str, holder: str) -> Any:
+        if self._mode == "persistence_store":
+            return self.db.coordination.release_turn_lease(session_id=session_id, holder=holder)
         return self.db.release_session_turn_lease(session_id, holder)
 
     def append_tool_message(
@@ -504,6 +653,31 @@ class HermesSessionAdapter:
     ) -> Any:
         if self.read_only:
             raise ReconciliationRequired("Cannot append message through read-only SessionDB handle")
+        if self._mode == "persistence_store":
+            try:
+                from persistence.conversation.messages import NewMessage  # type: ignore[import-not-found]
+            except ImportError:
+                NewMessage = None
+            if NewMessage is not None:
+                msg: Any = NewMessage(
+                    role="tool",
+                    content=content,
+                    tool_name=tool_name,
+                    tool_call_id=tool_call_id,
+                )
+            else:
+                msg = {
+                    "role": "tool",
+                    "content": content,
+                    "tool_name": tool_name,
+                    "tool_call_id": tool_call_id,
+                }
+            return self.db.messages.append(
+                session_id,
+                msg,
+                turn_lease_holder=turn_lease_holder,
+            )
+
         fn = self.db.append_message
         try:
             sig = inspect.signature(fn)

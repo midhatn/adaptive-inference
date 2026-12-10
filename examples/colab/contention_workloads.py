@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,8 +27,28 @@ def percentile(values: list[float], pct: float) -> float | None:
     return round(ordered[idx], 6)
 
 
+def _nvenc_subprocess_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Ensure Colab's `/usr/lib64-nvidia` shared library directory is visible to ffmpeg NVENC."""
+    env = dict(os.environ if base_env is None else base_env)
+    nvidia_lib = "/usr/lib64-nvidia"
+    if sys.platform.startswith("linux") and Path(nvidia_lib).is_dir():
+        cur = env.get("LD_LIBRARY_PATH", "")
+        parts = [p for p in cur.split(":") if p]
+        if nvidia_lib not in parts:
+            env["LD_LIBRARY_PATH"] = f"{nvidia_lib}:{cur}" if cur else nvidia_lib
+    return env
+
+
+def _background_gateway_url(gateway_url: str) -> str:
+    """Map an OpenAI gateway `/v1` base URL onto `/background/v1` without clobbering earlier path segments."""
+    base = gateway_url.rstrip("/")
+    if base.endswith("/v1"):
+        return base[: -len("/v1")] + "/background/v1"
+    return base + "/background/v1"
+
+
 async def run_cpu_contention_pulse(*, duration_s: float = 3.0, workers: int = 2) -> dict[str, Any]:
-    """Run an external Python CPU busy pulse in child subprocesses and measure completion."""
+    """Run an external Python CPU busy pulse in isolated child sessions and measure completion."""
     script = (
         "import time; end = time.monotonic() + float(__import__('sys').argv[1]); x = 0\n"
         "while time.monotonic() < end:\n"
@@ -39,6 +60,7 @@ async def run_cpu_contention_pulse(*, duration_s: float = 3.0, workers: int = 2)
             sys.executable, "-c", script, str(duration_s),
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=(os.name != "nt"),
         )
         for _ in range(max(1, workers))
     ]
@@ -67,6 +89,7 @@ async def run_memory_contention_pulse(*, mib: int = 512, hold_s: float = 2.0) ->
         sys.executable, "-c", script, str(max(1, mib)), str(max(0.1, hold_s)),
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=(os.name != "nt"),
     )
     code = await proc.wait()
     return {
@@ -96,6 +119,8 @@ async def run_gpu_nvenc_contention(*, duration_s: float = 3.0, deadline_fps: flo
         "-c:v", "h264_nvenc", "-f", "null", "-",
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        env=_nvenc_subprocess_env(),
+        start_new_session=(os.name != "nt"),
     )
     _out, err = await proc.communicate()
     elapsed = time.monotonic() - started
@@ -122,7 +147,7 @@ async def measure_interactive_vs_background(
     """Measure interactive `/v1` latency under concurrent `/background/v1` load."""
     base = gateway_url.rstrip("/")
     v1_url = base + "/chat/completions"
-    bg_url = base.replace("/v1", "/background/v1") + "/chat/completions"
+    bg_url = _background_gateway_url(base) + "/chat/completions"
     fg_latencies: list[float] = []
     bg_statuses: list[int] = []
     missed_budget = 0

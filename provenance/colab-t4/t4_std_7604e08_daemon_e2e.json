@@ -1,0 +1,532 @@
+{
+  "schema": "adaptive.colab.t4-daemon-e2e.v1",
+  "generated_at_utc": "2026-12-08T12:05:25.943142+00:00",
+  "evidence_tier": "real_end_to_end_with_honest_cli_and_hermes_findings",
+  "repository": {
+    "remote": "midhatn/adaptive-inference",
+    "branch": "feat/colab-t4-l4-always-on",
+    "head_commit": "7604e08c60956070f0252871c7180c621d4593af",
+    "expected_commit_matched": true
+  },
+  "runtime_environment": {
+    "tier": "t4",
+    "shape": "SHAPE_STANDARD",
+    "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+    "colab_backend_version": "next",
+    "kernel": "Linux 6.6.159+ x86_64",
+    "boot_id": "2f7e86d1-7bac-41ce-a2b0-059cc840b0e7",
+    "btime": 1796727300,
+    "cgroup": "/../../jupyter-children",
+    "gpu": {
+      "name": "Tesla T4",
+      "compute_cap": "7.5",
+      "driver_version": "580.82.07",
+      "cuda_version": "13.0",
+      "memory_total_mib": 15360,
+      "baseline_free_mib": 14913,
+      "baseline_used_mib": 0,
+      "baseline_util_pct": 0,
+      "baseline_compute_apps": 0
+    },
+    "cpu": {
+      "model": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "vcpus": 2,
+      "cores_per_socket": 1,
+      "threads_per_core": 2
+    },
+    "memory": {
+      "total_bytes": 13605818368,
+      "baseline_available_bytes": 12462800896,
+      "swap_bytes": 0
+    },
+    "disk_overlay": {
+      "total_bytes": 253055008768,
+      "baseline_available_bytes": 252950589440,
+      "post_stage_available_bytes": 165058502656
+    },
+    "toolchain": {
+      "system_python3": "3.13.16",
+      "system_python3_12": "3.12.3",
+      "sqlite_version": "3.45.1",
+      "cmake": "3.31.10",
+      "g++": "13.3.0",
+      "uv_present": true,
+      "ffmpeg_present": true
+    }
+  },
+  "model_contract": {
+    "checkpoint": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+    "quant": "IQ3_S",
+    "substituted_model": false,
+    "uses_cos": false,
+    "max_context": 65536,
+    "max_tokens": 10923,
+    "reasoning_effort": "high",
+    "reasoning_budget_tokens": 8192,
+    "experimental_speed_projection": false,
+    "t4_flags": [
+      "--mmap-experts",
+      "--ple-io direct",
+      "--vram-elastic",
+      "--kv int8",
+      "--spec 4",
+      "--spec-min-p 0.5"
+    ],
+    "shards": [
+      {
+        "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+        "bytes": 54817524224
+      },
+      {
+        "name": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+        "bytes": 28800138432
+      }
+    ],
+    "total_gguf_bytes": 83617662656,
+    "download_elapsed_s": 904.59,
+    "pack": {
+      "script": "/content/strata/control/tools/iq_pack.py",
+      "elapsed_s": 20.944,
+      "total_bytes": 1547978277,
+      "files": {
+        "dense.bin": 1538035200,
+        "index.txt": 93685,
+        "native_experts.txt": 3304,
+        "conversions.json": 306
+      },
+      "tokenizer_files": 5,
+      "tensors_total": 1079,
+      "tensors_native": 302,
+      "validate_iq3s_pack_passed": true
+    }
+  },
+  "upstream_components": {
+    "strata_repo": {
+      "repo": "Niko1221/Strata",
+      "tag": "v0.2.29",
+      "commit": "3f72fa282604d2405e00a73c928c5076bc0c0df0"
+    },
+    "strata_control": {
+      "version": "0.1.77",
+      "commit": "c6957016d3345de2c4e1c8121cbf5f11dc6e0250",
+      "archive": "strata-control-0.1.77-linux-x86_64.tar.gz",
+      "archive_bytes": 96666553,
+      "archive_sha256": "211d41214fe31399e2e84acf320ce56c974bf5eb5c000853a5e55165f6c9bc82",
+      "bundled_python_version": "3.12.15"
+    },
+    "strata_engine": {
+      "version": "0.1.73",
+      "variant": "cuda13",
+      "build_id": "5fc48465d8f7+cuda13.0",
+      "archs": [
+        "sm_75",
+        "sm_86",
+        "sm_89",
+        "sm_120",
+        "compute_120"
+      ],
+      "archive": "strata-engine-0.1.73-linux-x86_64-cuda-cuda13.tar.gz",
+      "archive_bytes": 612551028,
+      "archive_sha256": "cb26b74a4e62b0f820e600e3dad0d30d33bb69f8de0f2ad3916f9c882cee41a2",
+      "binary_sha256": "56be46b0bca100d7d08fae9a5618e7081812ed87a2101ea6ef880c093fa04bbc",
+      "feed_sha256": "4d0c0e773cf3ad8f17bd5a9d1b62796fabf1e4d318b04da70cb832d7c8b125f3"
+    },
+    "hermes_agent": {
+      "repo": "NousResearch/hermes-agent",
+      "tag": "v0.23.6",
+      "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141"
+    }
+  },
+  "step3_wheel_build_and_verification": {
+    "passed": true,
+    "wheel_filename": "adaptive_inference-0.4.0a1-py3-none-any.whl",
+    "wheel_bytes": 435383,
+    "wheel_sha256": "ed34d1ba63dafe85a40c2ff560317bae62324d829a450b14dee7d2698926f97f",
+    "build_and_install_elapsed_s": 2.757,
+    "regular_wheel": true,
+    "virtualenv_active": true,
+    "version": "0.4.0a1",
+    "dependencies": {
+      "aiohttp": "3.14.5",
+      "psutil": "7.2.2"
+    },
+    "record_verified_file_count": 87,
+    "cli_py_sha256": "533987e965751a029ccf1d4aca64de5d605668e453676f2ed831816408d7e7cc",
+    "colab_files_sha256": {
+      "colab/__init__.py": "51b00eb1345dc320339026bec1f59e54040a5647410ae9593feeba8570a07de1",
+      "colab/boot_state.py": "e15bdf1e8f6660c2c74de180238fe9371c17d1057580b92eb56bdfd49d125ba2",
+      "colab/colab_host.py": "6fb4b714b6696308891011272af291d4a34accd9db32ee6076eb4f4f2bd9ed08",
+      "colab/hermes_bridge.py": "83d0717447e7d28fb598f63e6e792474d545a0a6f462c499a42296906b5e4985",
+      "colab/linux_activity.py": "148985434365a2a9c12089b88d0311de37549297175a9d8f97f73226cfcefa4a",
+      "colab/linux_recipes.py": "3e6bf6d78f4bcb1fd325f2883f9bb16963472457bdbdd97e870409f6e83afb9d",
+      "colab/nvml_linux.py": "ef964b1031595d3c3dffa70efac29ca0b5dbdfba7d24556b6e601f50f443cf28",
+      "colab/posix_process.py": "d0eb68a8a038f7df35d49e0ef1de9a5dcd9768f089682ca0c7b6088ba7232237",
+      "colab/profile.py": "d5f524ecd23c46bda8ac10d0ced8a1d8c16857cab346c297073e6f298d01070e",
+      "colab/strata_adapter.py": "0054ecbcd4f271419695d4844c8e3020ea22c29e7bc150d73b0a28e71039c8f3"
+    },
+    "reverified_after_installing_strata_control_reqs": true
+  },
+  "step4_portable_tests_and_proc_mounts": {
+    "python_3_12_3_full_suite": {
+      "passed": true,
+      "tests_run": 88,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "elapsed_s": 68.596,
+      "note": "Matches .github/workflows/ci.yml matrix ['3.11', '3.12']"
+    },
+    "python_3_13_16_full_suite": {
+      "passed": false,
+      "tests_run": 88,
+      "failure_entries": 8,
+      "failed_test_methods": 4,
+      "errors": 0,
+      "skipped": 0,
+      "elapsed_s": 9.605,
+      "non_lineage_tests_run": 82,
+      "non_lineage_passed": 82,
+      "non_lineage_elapsed_s": 9.03,
+      "root_cause": "All byte SHA-256 hashes (predecessors, successors, and all 10 colab/*.py additions) matched 100%; 4/6 tests in test_colab_linux_lineage.py failed on Python 3.13.16 solely because ast.dump() output in paused_expiry_lineage.fingerprint() changed relative to the Python 3.11/3.12 lineage pins.",
+      "byte_sha256_all_matched": true
+    },
+    "real_linux_proc_mounts_verification": {
+      "passed": true,
+      "real_local_path": "/tmp/adaptive_state",
+      "real_local_fstype": "overlay",
+      "real_local_is_fuse": false,
+      "real_local_is_local_posix": true,
+      "synthetic_local_sanity_passed": true,
+      "dotdot_traversal_into_fuse_refused": true,
+      "dotdot_error_type": "NonLocalStorageError",
+      "symlink_to_fuse_refused": true,
+      "symlink_error_type": "NonLocalStorageError",
+      "nonexistent_proc_mounts_refused": true,
+      "nonexistent_proc_mounts_error_type": "NonLocalStorageError"
+    }
+  },
+  "step6_cli_daemon_and_live_strata": {
+    "setup_colab_t4_rc": 0,
+    "verify_profile_rc": 0,
+    "resolve_strata_executable": {
+      "executable": "/content/ai_venv/bin/python",
+      "mode": "serve_module",
+      "control_dir": "/content/strata/control"
+    },
+    "parked_cli_daemon_lifecycle": {
+      "passed": true,
+      "ready_s": 0.401,
+      "control_token_mode": "0o600",
+      "control_state_mode": "0o600",
+      "control_token_len": 43,
+      "raw_token_absent_from_control_state": true,
+      "raw_token_absent_from_ready_file": true,
+      "raw_token_absent_from_cli_output": true,
+      "raw_token_absent_from_daemon_log": true,
+      "pause_resume_note": "pause and resume require --task-id (returned argparse rc=2 when omitted, rc=0 with --task-id)",
+      "subcommands_rc": {
+        "status_initial": 0,
+        "new_task": 0,
+        "pause": 0,
+        "status_paused": 0,
+        "resume": 0,
+        "cancel": 0,
+        "sync_state": 0,
+        "stop": 0,
+        "sync_state_restore": 0
+      },
+      "daemon_exit_rc": 0,
+      "snapshot_generation_restored": "snap-01796729331435904849-bc3e8e68d114",
+      "restored_files": [
+        "colab-profile.json",
+        "control-state.json",
+        "control.token",
+        "ready.json",
+        "strata.json",
+        "tasks.sqlite3"
+      ],
+      "restored_sqlite_verified_task_and_acks": true,
+      "security_observation": "sync-state copies control.token into persist_dir snapshots (manifest entry size=44 bytes); worth excluding transient bearer token if persist_dir is a shared or remote mount."
+    },
+    "unmodified_cli_live_start_findings": [
+      {
+        "id": "cli_host_python_missing_strata_deps",
+        "severity": "material",
+        "component": "src/adaptive_inference/cli.py:_resolve_strata_executable",
+        "observation": "Resolves profile.host_python (/content/ai_venv/bin/python) instead of bundled /content/strata/control/python/bin/python3 (Python 3.12.15). Under bare requirements.lock venv, `python -B -m serve.server` fails with `ModuleNotFoundError: No module named 'jinja2'`. Installing /content/strata/control/requirements.txt into /content/ai_venv resolved this without violating aiohttp==3.14.5, psutil==7.2.2, or wheel RECORD pins."
+      },
+      {
+        "id": "setup_colab_strata_json_incomplete_for_live_serve",
+        "severity": "material",
+        "component": "examples/colab/setup_colab.py:build_strata_iq3s_config",
+        "observation": "Generated strata.json omits `exe`, `tokenizer`, `cwd`, `lib_dirs`, `log`, and native T4 engine args (`--ple-gguf`, `--expert-profile`, `--expert-cache auto`, `--prefill auto`, `--spec 4`, `--spec-min-p 0.5`, `--kv int8`, `--mmap-experts`). Raw probe failed with rc=2: `the model's tokenizer is missing (/content/strata/control/pack/full/tokenizer/vocab.json)`, and omitting `--spec` failed with engine rc=2: `is a native (IQ) pack: it needs --native SHARD1, --spec T (T >= 2) and --prefill CHUNK`."
+      },
+      {
+        "id": "colab_start_unparked_cold_refusal",
+        "severity": "material",
+        "component": "src/adaptive_inference/cli.py:_colab_start / handoff.py:340",
+        "observation": "Running `adaptive-inference colab start` without `--parked` on a cold host exits rc=2: `adaptive-inference: An explicitly owned ready backend is required` (calls adapter.status() without calling adapter.start())."
+      },
+      {
+        "id": "default_supervisor_filter_misses_colab_datalab_and_10ms_jiffy_resets_idle",
+        "severity": "material",
+        "component": "src/adaptive_inference/colab/linux_activity.py:DEFAULT_SUPERVISOR_DAEMONS",
+        "observation": "is_supervisor_process() returns False for `/tools/node/bin/node /datalab/web/app.js` (pid 6), `/bin/bash -e /datalab/run.sh` (pids 10, 120), and `python3 -m colab_kernel_launcher` (pid 483). At ColabHost's default sample_interval_s=0.15s, a single 10 ms Linux USER_HZ=100 jiffy computes as ~0.0645 cores > cpu_activity_floor=0.05, resetting session_input_idle_s=0.0 repeatedly so unmodified `colab start --parked` with input_hold_s=60.0 remained parked across 155s + 80s idle windows."
+      }
+    ],
+    "live_strata_v0229_colab_host_run": {
+      "passed": true,
+      "launch_mode": "serve_module",
+      "control_dir": "/content/strata/control",
+      "harness_overrides_used": "Used installed wheel's cli._resolve_strata_executable + StrataLaunchSpec + StrataLinuxAdapter + LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids) + ColabHost + CLI subcommands `new-task`/`status`/`stop`; augmented strata.json with exe/tokenizer/cwd/lib_dirs/log and adopt.py CUDA IQ3_S args (--mmap-experts --ple-io direct --vram-elastic --spec 4 --spec-min-p 0.5 --kv int8 --expert-profile --ple-gguf), added Colab runtime daemons to supervisor_names, and set input_hold_s=2.0, recovery_s=2.0 to exercise demand-driven auto-unpark.",
+      "daemon_pid": 13267,
+      "serve_server_pid": 13285,
+      "serve_server_pgid": 13285,
+      "strata_engine_pid": 13311,
+      "strata_engine_pgid": 13311,
+      "owner_fd_used": 23,
+      "owner_id": "strata-91daaa78c44b4f209348955fdca942b4",
+      "owned_pgids_observed": [
+        13285,
+        13311
+      ],
+      "child_engine_pgid_recognized": true,
+      "false_external_gpu_contention_observed": false,
+      "steady_state_external_compute_pids_samples": [
+        [],
+        [],
+        []
+      ],
+      "demand_to_ready_s": 101.9,
+      "pure_load_s_approx": 97.9,
+      "expert_cache_slots": 4295,
+      "expert_cache_gib": 8.2,
+      "loaded_nvml_vram_used_mib": 14656.1875,
+      "loaded_nvml_vram_free_mib": 703.8125,
+      "loaded_nvidia_smi_engine_mib": 14204,
+      "loaded_available_ram_bytes": 8137957376,
+      "loaded_available_ram_gib": 7.579,
+      "pcie_h2d_gb_s": 12.2,
+      "window_warmup_ms": 28831,
+      "live_inference": {
+        "endpoint": "http://127.0.0.1:18100/v1/chat/completions",
+        "status": 200,
+        "stream": true,
+        "content_type": "text/event-stream",
+        "requested_max_tokens": 10923,
+        "requested_reasoning_effort": "high",
+        "requested_reasoning_budget_tokens": 8192,
+        "requested_experimental_speed_projection": false,
+        "elapsed_s": 252.122,
+        "first_chunk_s": 130.996,
+        "chunk_count": 51,
+        "model": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+        "content": "T4_CLI_7604E08_OK",
+        "exact_match": true,
+        "reasoning_len_chars": 111,
+        "finish_reason": "stop",
+        "usage": {
+          "prompt_tokens": 68,
+          "completion_tokens": 51,
+          "total_tokens": 119,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 37
+          }
+        },
+        "post_status_host_phase": "releasing",
+        "post_status_owner_id": "strata-91daaa78c44b4f209348955fdca942b4",
+        "post_status_ext_compute_pids": [],
+        "post_status_fg_reason": "foreground_activity",
+        "post_status_scheduler_completed": 1,
+        "prompt_eval_ms": 130075,
+        "prompt_tok_s": 0.5,
+        "decode_ms": 122031,
+        "decode_tok_s": 0.4,
+        "expert_cache_hit_pct": 61.8,
+        "expert_cache_hits": 18970,
+        "expert_cache_lookups": 30720,
+        "suffix_drafts_accepted": 17,
+        "suffix_drafts_total": 30,
+        "os_storage_read_mb": 63032.1,
+        "major_page_faults": 135395,
+        "cancel": false,
+        "streaming_note": "Sent stream=True SSE request so token chunks flowed below profile gateway upstream_read_timeout_s=120s (first chunk arrived at 130.996s with keepalive/SSE headers)."
+      },
+      "clean_stop": {
+        "cli_command": "adaptive-inference colab stop --local-dir /tmp/adaptive_state",
+        "stop_cmd_rc": 0,
+        "stop_elapsed_s": 9.947,
+        "daemon_exit_code": 0,
+        "port_18098_free": true,
+        "port_18100_free": true,
+        "lingering_processes": [],
+        "control_state_removed": true
+      }
+    }
+  },
+  "step7_hermes_and_sigkill_recovery": {
+    "hermes_v0236_persistence_audit": {
+      "verify_hermes_installation_passed": true,
+      "verify_hermes_installation": {
+        "distribution": "hermes-agent",
+        "metadata_version": "0.0.0",
+        "version": "0.23.6",
+        "git_tag": "v0.23.6",
+        "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+        "editable": true,
+        "verified_python_files": 4,
+        "pins": {
+          "__editable___hermes_agent_0_0_0_finder.py": "452d31e4bfa4152e16b083df70596c0a2b1f3ac6e4bda0056d9d49ea647f17ac",
+          "hermes_state.py": "55373fae961fd8b1d928d0e6dfe0fd5d9ad5588ae3e154b432f9ab9440c003e9",
+          "persistence_assembly.py": "987c713bbbb71fdfa1f485a0e80a5ed8d38babd20d341a732015d362b0b97ac8",
+          "hermes_cli/plugins.py": "dbd8eb6a7ec120ead026212bea61dc2ca45a11a12c4c07cbb5a3b405c74b4d9b"
+        },
+        "direct_url": {
+          "url": "file:///content/hermes-agent",
+          "dir_info": {
+            "editable": true
+          }
+        }
+      },
+      "direct_persistence_assembly_import_warnings": [],
+      "direct_open_persistence_passed": true,
+      "direct_open_persistence_deprecation_warnings": [],
+      "direct_open_persistence_sig": "(scope: 'ProfileScope', *, eager: 'bool' = False) -> 'Persistence'",
+      "direct_open_persistence_reader_sig": "(target: 'str | Path', *, patience_s: 'Optional[float]' = None, check_drift: 'bool' = False) -> 'Iterator[Persistence]'",
+      "direct_open_persistence_handle_type": "Persistence",
+      "direct_open_persistence_bound_store_type": "SQLiteStore",
+      "direct_open_persistence_reader_passed": true,
+      "direct_open_persistence_reader_deprecation_warnings": [],
+      "adapter_open_persistence_assembly_read_only_true": {
+        "ok": false,
+        "error_type": "ReconciliationRequired",
+        "error": "Unverified SessionDB missing required method 'resolve_resume_session_id'",
+        "warnings": [],
+        "deprecation_warnings": []
+      },
+      "adapter_open_persistence_assembly_read_only_false": {
+        "ok": false,
+        "error_type": "AttributeError",
+        "error": "'PosixPath' object has no attribute 'hermes_home_key'",
+        "warnings": [],
+        "deprecation_warnings": []
+      },
+      "deprecated_sessiondb_raw_warnings": [
+        "DeprecationWarning: hermes_state.SessionDB is deprecated and is removed in v0.27.0; use persistence_assembly.open_persistence(profile_scope()), or open_persistence_reader(...) for read_only instead (https://hermes-agent.nousresearch.com/docs/developer-guide/plugins#hermes_state-deprecated-use-the-storage-interface)."
+      ],
+      "deprecated_sessiondb_has_required_methods": {
+        "resolve_resume_session_id": false,
+        "get_messages_as_conversation": true,
+        "acquire_session_turn_lease": false,
+        "release_session_turn_lease": false,
+        "append_message": true,
+        "create_session": true,
+        "get_messages": true
+      },
+      "deprecated_sessiondb_direct_roundtrip": {
+        "ok": true,
+        "messages_count": 1
+      },
+      "adapter_open_sessiondb_read_only_false": {
+        "ok": false,
+        "error_type": "ReconciliationRequired",
+        "error": "Unverified SessionDB missing required method 'resolve_resume_session_id'",
+        "warnings": []
+      },
+      "adapter_open_sessiondb_read_only_true": {
+        "ok": false,
+        "error_type": "ReconciliationRequired",
+        "error": "Unverified SessionDB missing required method 'resolve_resume_session_id'",
+        "warnings": []
+      },
+      "sqlite_wal_bug_note": "Hermes v0.23.6 emitted stderr note that linked SQLite 3.45.1 is vulnerable to the WAL-reset corruption bug and automatically kept journal_mode=DELETE.",
+      "honest_finding": "Direct Hermes v0.23.6 persistence_assembly.open_persistence(profile_scope(home=...)) and open_persistence_reader(db_file) succeed with zero DeprecationWarnings, whereas HermesSessionAdapter.open() in commit 7604e08 fails against real Hermes v0.23.6 on both persistence_assembly (passes PosixPath instead of ProfileScope; does not enter context manager; Persistence exposes repo objects rather than flat SessionDB methods) and deprecated hermes_state.SessionDB (missing resolve_resume_session_id, acquire_session_turn_lease, release_session_turn_lease; v0.23.6 has resolve_session_id, append_message, get_messages_as_conversation)."
+    },
+    "cpp17_stdout_sigkill_pending_effect_recovery": {
+      "passed": true,
+      "elapsed_s": 2.795,
+      "operation_id": "8a88d6936ee743aa88862d9938471a77",
+      "worker1_pid": 22013,
+      "worker1_sigkill_rc": -9,
+      "worker2_pid": 22081,
+      "distinct_worker_pids": true,
+      "compiler_executions": 1,
+      "op_dirs_count": 1,
+      "artifact_inode_mtime_size_unchanged": true,
+      "artifact_bytes": 16152,
+      "artifact_sha256": "52d218b3a4d5c773cc9f744e9635765fd9575736ecef73935d341a98c2c09174",
+      "receipt_sha256": "4e1be1ffaed84af40f4b95ca302eac7b1c988a4d65484e5bc1b708942825b0d2",
+      "test_report_sha256": "968d4856f555771904f413bb123d65776590cda2234c33bda69111d369bc496a",
+      "tests_passed": [
+        "program_stdout"
+      ],
+      "stdout": "23 units",
+      "pre_claim_stale_owner_epoch_present": true,
+      "pre_claim_operation_kind": "effect",
+      "detected_requires_reconciliation": true,
+      "blocked_save_checkpoint_before_reconcile": true,
+      "blocked_complete_operation_before_reconcile": true,
+      "verified_artifacts": {
+        "source_sha256": "f042d13f8b7785eb575e985ff4059765e6679c3ee582460af2b6b39da933ebba",
+        "stdout_sha256": "458e1deb705506687fa676772dbc70df06f3168034f03eef9679ac85d5bbc5c7"
+      },
+      "history_events": [
+        "created",
+        "claimed",
+        "operation_started",
+        "claimed",
+        "operation_reconciled",
+        "checkpoint"
+      ],
+      "reconciled_revision": 4,
+      "final_revision": 5,
+      "final_status": "accepted",
+      "final_requires_reconciliation": false,
+      "completed_within_original_deadline": true,
+      "margin_before_deadline_s": 177.241
+    }
+  },
+  "step8_changed_boot_id_budget_transition": {
+    "passed": true,
+    "clock_id": "linux-boottime-seconds-v1",
+    "real_boot": {
+      "source": "linux-proc-boot_id-btime.v1",
+      "boot_id": "2f7e86d1-7bac-41ce-a2b0-059cc840b0e7",
+      "btime": 1796727300,
+      "hostname": "470cb419c2ab",
+      "colab_release_tag": "release-colab-external-images_20261204-060048_RC00",
+      "cgroup": "/../../jupyter-children"
+    },
+    "real_boot_digest": "661b1f6af620a66fef66c40708ef57de6e49ac8aff9e7bde67f31a620e04e74b",
+    "changed_boot_id": "3c1a49cf-f188-439e-9442-242094aab358",
+    "changed_boot_digest": "1d286068c145333fc9fd39e1a376d2f23261e8fee0ae1902a3ef4dbd87953bee",
+    "initial_remaining_cap_ns": 600000000000,
+    "unclean_changed_boot_refusal": {
+      "refused": true,
+      "error_type": "BudgetError",
+      "error": "Changed boot requires a recorded clean Stop"
+    },
+    "clean_stop_tightened_remaining_cap_ns": 599749298981,
+    "clean_stop_flag": true,
+    "reopened_episode_index": 1,
+    "reopened_remaining_cap_ns": 479739298980,
+    "reopened_clean_stop_flag": false,
+    "strictly_monotone_tightening": true,
+    "elapsed_real_boottime_before_stop_s": 0.2507,
+    "simulated_reboot_wall_gap_s": 120.0,
+    "total_budget_consumed_s": 120.2607
+  },
+  "step9_final_gpu_idle_check": {
+    "passed": true,
+    "gpu_name": "Tesla T4",
+    "driver_version": "580.82.07",
+    "memory_used_mib": 0,
+    "memory_free_mib": 14913,
+    "memory_total_mib": 15360,
+    "utilization_gpu_pct": 0,
+    "compute_apps": []
+  }
+}
