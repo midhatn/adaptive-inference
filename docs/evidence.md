@@ -2,6 +2,45 @@
 
 This ledger separates portable software tests, source reconstruction, actual SDK/host fixtures, real model tasks and historical predecessor results. A pass in one does not establish a pass in another. The older prototype checks below did not execute the new gateway; the new gateway has its own evidence here.
 
+## Linux/Colab `ggml-org/llama.cpp` (`b13171`) verification — 11 December 2026
+
+**Scope & evidence tier:** `evidence_tier="real_end_to_end"`, exercising `LlamaCppLinuxAdapter` (default `backend_kind="llamacpp"`, PRs #45–#50, `main` `fb00583`) against upstream **`ggml-org/llama.cpp` `b13171` (`88405c1af`, CUDA 12.8 prebuilt)** on the unchanged locked `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`, 2 shards) + CPU `mmproj-Qwen3.8-Flash-Next-BF16.gguf` baseline (`65,536` context, `q8_0` KV, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning-budget=8192` in INI, `experimental_speed_projection=False`). All raw receipts (including retained failed/incomplete runs) are stored locally outside git and all Colab runtimes were deleted immediately upon run completion.
+
+### 1. Dual 16 GB CUDA Linux workstation (121 GiB RAM)
+- **Full 6-phase `ColabHost` E2E (`passed: true`, exit 0, PR #46):** Warm start `3.97 s`; Tier-1 elastic VRAM shrink refused fail-closed (`LlamaCppUnsupportedOperationError`); gateway `/v1/chat/completions` text HTTP `200` (`8.18 s`, `~18.3 tok/s`) and 2-image CPU `mmproj` vision HTTP `200` (`5.86 s`, `~20.7 tok/s`, `reasoning_budget_tokens` omitted from HTTP body); `cpp17-stdout.v1` Tier-2 park → CMake/g++/CTest build & SHA-256 verify (`3.36 s`) → auto-restore (`4.00 s`, distinct verified `owner_id`); clean `host.close()` (`0` compute PIDs, `16,144 MiB` free/GPU).
+- **M2/M3/M5/M6 priority & 3-cycle real `SIGKILL` fault-injected soak (`passed: true`, exit 0, `fb00583`):**
+  - Live `/v1` vs `/background/v1` admission completed in strict priority order (`["interactive", "background"]`, both HTTP `200`, `8.48 s` total).
+  - Three consecutive real `SIGKILL` hard crashes of the live `llama-server` router PID auto-recovered across **4 distinct verified `owner_id` lifecycles** (`65.5–65.9 s` per cycle, matching `60 s` `input_hold_s` + `1.5 s` recovery + `~4 s` warm load) with **zero VRAM drift** (`11,283.0 / 10,887.0 MiB` on Cycles 1, 2, and 3), HTTP `200` completions (`6.09 s` each), atomic `TaskStore` snapshot restore preserving `soak-durable-1` + `adaptive_inference.demand.v1`, and clean close (`0` compute PIDs, `16,144.1 MiB` free/GPU).
+
+### 2. Live Google Colab Tesla T4 (`15 GiB` VRAM, `11.53 GiB` free RAM, Ubuntu 24.04 GLIBC 2.39)
+- **Low-RAM hybrid lifecycle & contention (`v6`, `2,051.76 s`, `-lm mmap -lzm on -ngl all -cmoe --moe-cache-mib 5120 --cache-ram 0 --fit off` + `LLAMA_MOE_CACHE_DIRECT_IO=1`):**
+  - Phase 1 cold load: `348.61 s` using **`2.05 GiB` RAM** (`9.485 GiB` free RAM, `11,812 MiB` VRAM used, zero OOM).
+  - Phase 2 fail-closed Tier-1 shrink (`LlamaCppUnsupportedOperationError`).
+  - Phase 3 live `/v1/chat/completions` (`max_tokens=10923`, `reasoning_effort="high"`): HTTP `200`, `finish_reason="stop"`, `0.529 tok/s` decode (`425.44 s`).
+  - Phase 4 external `h264_nvenc` + CPU contention (`nvenc_contention_ok=true`) → Tier-2 park → hysteresis auto-resume (`321.54 s`, distinct `owner2`, `9.853 GiB` free RAM).
+  - Phase 5 tool-handoff Tier-2 park → auto-restore (`257.93 s`, distinct `owner3`).
+  - Phase 6 honest T4 Q8 MiniMax-H3 refusal (`video_q8_fits=false`, `waiting_reason="insufficient_resources"`, `quant_downgrade_permitted=false`) + atomic snapshot sync/restore.
+  - Phase 7 clean close (`closed=true`, `14,912.69 MiB` free VRAM = 100% baseline, `0` compute PIDs, `11.553 GiB` free RAM).
+- **Focused live T4 `ColabHost` tool verification (`fb00583`, `18.41 s`, exit 0):** `nvenc-testclip.v1` using PR #50's sanitized `build_linux_nvenc_env()` (`Lavc60.31.102 h264_nvenc`, `1280×720`, `90` frames, `4.28x`, `verify_linux_video_artifacts()` succeeded) and `cpp17-stdout.v1` (`stdout_sha256: 0ea4bc14bc88256d7b8d916f3b702f0207ae8de6056ed8e4d1d5e4848f531d45`) both `passed: true`.
+- **Retained incomplete T4 attempts:** Earlier runs (`v1`–`v5`) exposed and fixed `LinuxActivityReader` interactive `_last_activity_s` poisoning (PR #46), non-streaming read timeout (`900 s`, PR #49), stale `sync_state_snapshot` kwargs, and stripped `LinuxVideoSettings` child environment in `v6` (fixed in PR #50); `v7` dropped mid-HF-download on a transient Colab WebSocket disconnect at `553 s` (runtime deleted).
+
+### 3. Live Google Colab NVIDIA L4 (`22.6 GiB` VRAM, `51.23 GiB` free RAM, Ubuntu 24.04 GLIBC 2.39)
+- **Full 8-phase Autonomous Media + Vision Critique (`v4`, `fb00583`, `2,614.93 s`, exit 0, `passed: true`):**
+  - Auto-configured `-lm mmap -lzm on` + `direct_io_moe_cache=True` (`LLAMA_MOE_CACHE_DIRECT_IO=1`, `--moe-cache-mib 12288`) via PR #50's `model_bytes >= 80% host_ram_bytes` rule (`84 GiB` GGUF > `41.6 GiB` threshold for `52 GiB` L4 RAM).
+  - Phase 1: `IQ3_S` + CPU `mmproj` load `167.56 s` (`49.609 GiB` free RAM, `19,112.9 MiB` VRAM used, `owner_id=llamacpp-657f...`).
+  - Phase 2: Tier-2 Router Mode park `5.03 s` (`22,563.1 MiB` free VRAM, `51.228 GiB` free RAM).
+  - Phase 3: `ComfyUI v0.47.4` `Qwen-Image-2.1 Turbo Q8_0` `1024×576` (`68.39 s`, min `41.53 GiB` RAM, peak `16,234.9 MiB` VRAM, `sha256: db5633e6...`).
+  - Phase 4: `ComfyUI v0.47.4` 20-step `MiniMax-H3 Ref2VA` 141-frame `960×544` `24 fps` `5.875 s` (`1,113.71 s`, min `1.169 GiB` RAM, peak `22,780.9 MiB` VRAM, `sha256: dfd7a6a4...`).
+  - Phase 5: Clean ComfyUI stop (`22,563.1 MiB` free VRAM).
+  - Phase 6: **One-shot zero-PSI `IQ3_S` auto-restore in `172.26 s`** (`distinct_owner=true`, `owner_id=llamacpp-f8e5...`).
+  - Phase 7: Full-budget (`max_tokens=10923`, `reasoning_effort="high"`) 2-image CPU `mmproj` vision critique of the `Turbo Q8_0` still and 6-frame `MiniMax-H3` contact sheet (`[0, 28, 56, 84, 112, 140]`): HTTP `200`, `434.05 s`, `2,261` completion tokens / `1,476` prompt tokens / `3,737` total tokens, delivering an honest defect assessment (livery color preserved; logos, helmet visors, wing geometry, wheel sizing, contact shadows, and bodywork consistency degraded).
+  - Step 4 MP4 + technical audio validation: `passed=true`, `errors=[]`, `960×544`, `141` frames, `24.0 fps`, `5.875 s`, audio RMS `-19.19 dBFS` (peak `-4.06 dBFS`), `timestamp_start_delta_s=0.0`, `stream_duration_delta_s=0.0`, `content_av_onset_delta_s=0.0417 s` (`<= 0.35 s`). Semantic audio acceptance remains honestly marked `incomplete` (`vision_cannot_substitute_for_audio=true`, `replaces_human_listening=false`).
+  - Phase 8 clean close: `closed=true`, `cleanup_confirmed=true`, `port_free=true`, `model_unloaded=true`, `remaining_pgid_pids=[]`, `remaining_cgroup_pids=[]`, `controller_fault=null`.
+- **Retained incomplete L4 attempts (`v1`–`v3`):** `v1` established that `live_colab_e2e.py` needed durable demand registration and `profile.restore_requirements` (fixed in PR #49); `v2` & `v3` both passed Phases 1–5 reproducibly (`157.7 s` load, `5.05 s` park, `64–68 s` Turbo Q8_0, `1,112–1,120 s` MiniMax-H3 141f) and timed out in Phase 6 restore because `-lm auto -lzm auto` without `LLAMA_MOE_CACHE_DIRECT_IO=1` flooded the `52 GiB` cgroup v2 page cache and spiked `memory full avg10 >= 10.0`. Enabling PR #50's auto direct-IO lazy mmap rule resolved Phase 6 restore in one shot (`172.26 s`) in `v4`.
+
+### Multi-Python 3.13+ AST lineage verification (`PR #50`, `fb00583`)
+- `tests/colab_linux_lineage.py` normalizes `ast.dump(..., show_empty=True)` on Python `>= 3.13` while leaving pinned `tests/ast_preservation.py` untouched; verified `6/6` `tests/test_colab_linux_lineage.py` passing on both Python `3.12.16` and Python `3.14` plus `14/14` GitHub Actions CI matrix checks across Ubuntu, macOS, and Windows.
+
 ## Google Colab T4 and L4 verification — 8 December 2026
 
 The `feat/colab-t4-l4-always-on` Linux/Colab runtime (`src/adaptive_inference/colab/`
