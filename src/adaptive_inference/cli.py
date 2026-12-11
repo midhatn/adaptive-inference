@@ -5,6 +5,7 @@ from dataclasses import asdict
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import stat
 import sys
@@ -155,6 +156,89 @@ async def _colab_control_request(
         raise type(exc)(_redact_secret(str(exc), token)) from None
 
 
+def _resolve_llamacpp_config_path(profile, local_dir: Path, profile_path: Path) -> Path:
+    for candidate in (
+        local_dir / "llamacpp.json",
+        profile.llamacpp_dir / "llamacpp.json",
+        profile_path.expanduser().resolve().parent / "llamacpp.json",
+    ):
+        if candidate.is_file():
+            return candidate
+    return local_dir / "llamacpp.json"
+
+
+def _resolve_llamacpp_preset_path(profile, local_dir: Path, profile_path: Path) -> Path:
+    for candidate in (
+        local_dir / "llamacpp-models.ini",
+        profile.llamacpp_dir / "llamacpp-models.ini",
+        profile_path.expanduser().resolve().parent / "llamacpp-models.ini",
+    ):
+        if candidate.is_file():
+            return candidate
+    return local_dir / "llamacpp-models.ini"
+
+
+def _resolve_llamacpp_executable(profile) -> tuple[str, tuple[str, ...]]:
+    for candidate in (
+        profile.llamacpp_dir / "build" / "bin" / "llama-server",
+        profile.llamacpp_dir / "bin" / "llama-server",
+        profile.llamacpp_dir / "llama-server",
+    ):
+        if candidate.is_file():
+            lib_dirs = (str(candidate.parent),)
+            return str(candidate), lib_dirs
+    which = shutil.which("llama-server")
+    if which:
+        return which, (str(Path(which).parent),)
+    return "llama-server", ()
+
+
+def _build_llamacpp_launch_spec(profile, local_dir: Path, profile_path: Path):
+    from .colab.llamacpp_adapter import LlamaCppLaunchSpec
+
+    cfg_path = _resolve_llamacpp_config_path(profile, local_dir, profile_path)
+    if cfg_path.is_file():
+        return LlamaCppLaunchSpec.from_config_file(cfg_path)
+
+    exe, lib_dirs = _resolve_llamacpp_executable(profile)
+    preset_path = _resolve_llamacpp_preset_path(profile, local_dir, profile_path)
+    model_path = profile.model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+    mmproj_path: Path | None = None
+    if profile.model_dir.is_dir():
+        ggufs = sorted(p for p in profile.model_dir.glob("*.gguf") if p.is_file())
+        mmprojs = [p for p in ggufs if "mmproj" in p.name.lower()]
+        weights = [p for p in ggufs if "mmproj" not in p.name.lower()]
+        if weights:
+            model_path = weights[0]
+        if mmprojs:
+            mmproj_path = mmprojs[0]
+
+    return LlamaCppLaunchSpec(
+        executable=exe,
+        model_path=model_path,
+        preset_path=preset_path,
+        mmproj_path=mmproj_path,
+        port=profile.backend_port,
+        low_ram_t4=(profile.runtime_tier == "t4"),
+        load_mode=profile.load_mode,
+        lazy_mode=profile.lazy_mode,
+        moe_cache_mib=profile.moe_cache_mib,
+        moe_cache_cpu_share=profile.moe_cache_cpu_share,
+        cache_ram_mib=profile.cache_ram_mib,
+        ctx_size=profile.max_context,
+        max_tokens=profile.max_tokens,
+        cache_type_k=profile.kv_cache_type,
+        cache_type_v=profile.kv_cache_type,
+        no_mmproj_offload=profile.no_mmproj_offload,
+        reasoning_effort=profile.reasoning_effort,
+        reasoning_budget_tokens=profile.reasoning_budget_tokens,
+        split_mode=profile.split_mode,
+        tensor_split=profile.tensor_split,
+        cwd=profile.llamacpp_dir if profile.llamacpp_dir.is_dir() else None,
+        lib_dirs=lib_dirs,
+    )
+
+
 def _resolve_strata_config_path(profile, local_dir: Path, profile_path: Path) -> Path:
     for candidate in (
         local_dir / "strata.json",
@@ -196,26 +280,13 @@ async def _colab_start(args) -> dict:
     from .colab.colab_host import ColabHost
     from .colab.linux_activity import ColabContentionPolicy, LinuxActivityReader
     from .colab.nvml_linux import LinuxNvmlReader, NvmlUnavailableError
+    from .colab.llamacpp_adapter import LlamaCppLinuxAdapter
     from .colab.profile import ColabProfile
     from .colab.strata_adapter import StrataLaunchSpec, StrataLinuxAdapter
 
     profile = ColabProfile.load(args.profile)
     local_dir = args.local_dir.expanduser().resolve()
     persist_dir = args.persist_dir.expanduser().resolve() if args.persist_dir is not None else profile.persist_dir
-
-    strata_cfg = _resolve_strata_config_path(profile, local_dir, args.profile)
-    strata_exe, strata_mode, strata_control_dir = _resolve_strata_executable(profile)
-    spec = StrataLaunchSpec(
-        executable=strata_exe,
-        config_path=strata_cfg,
-        ready_file=local_dir / "strata-ready.json",
-        port=profile.strata_port,
-        mode=strata_mode,
-        vram_elastic=profile.vram_elastic,
-        low_ram_t4=(profile.runtime_tier == "t4"),
-        cwd=strata_control_dir,
-        strata_control_dir=strata_control_dir,
-    )
 
     nvml_reader = None
     try:
@@ -236,13 +307,36 @@ async def _colab_start(args) -> dict:
         else (120.0 if parked else 300.0)
     )
 
-    adapter = StrataLinuxAdapter(
-        spec,
-        nvml_reader=nvml_reader,
-        require_low_ram_flags=bool(profile.hardware_envelope.get("require_low_ram_flags", False)),
-        state_dir=local_dir,
-        ready_timeout_s=adapter_ready_timeout_s,
-    )
+    if profile.backend_kind == "llamacpp":
+        spec = _build_llamacpp_launch_spec(profile, local_dir, args.profile)
+        adapter = LlamaCppLinuxAdapter(
+            spec,
+            nvml_reader=nvml_reader,
+            require_low_ram_flags=bool(profile.hardware_envelope.get("require_low_ram_flags", False)),
+            state_dir=local_dir,
+            ready_timeout_s=adapter_ready_timeout_s,
+        )
+    else:
+        strata_cfg = _resolve_strata_config_path(profile, local_dir, args.profile)
+        strata_exe, strata_mode, strata_control_dir = _resolve_strata_executable(profile)
+        spec = StrataLaunchSpec(
+            executable=strata_exe,
+            config_path=strata_cfg,
+            ready_file=local_dir / "strata-ready.json",
+            port=profile.strata_port,
+            mode=strata_mode,
+            vram_elastic=profile.vram_elastic,
+            low_ram_t4=(profile.runtime_tier == "t4"),
+            cwd=strata_control_dir,
+            strata_control_dir=strata_control_dir,
+        )
+        adapter = StrataLinuxAdapter(
+            spec,
+            nvml_reader=nvml_reader,
+            require_low_ram_flags=bool(profile.hardware_envelope.get("require_low_ram_flags", False)),
+            state_dir=local_dir,
+            ready_timeout_s=adapter_ready_timeout_s,
+        )
     policy = ColabContentionPolicy()
     host_ref: list[ColabHost] = []
 

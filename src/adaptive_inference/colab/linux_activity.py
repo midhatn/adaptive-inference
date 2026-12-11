@@ -515,8 +515,10 @@ class LinuxActivityReader:
             self.deltas.foreground_history.clear()
             has_external_activity = False
 
-        if interactive_active or has_external_activity:
+        if has_external_activity:
             self._last_activity_s = now
+            idle_s = 0.0
+        elif interactive_active:
             idle_s = 0.0
         else:
             idle_s = max(0.0, now - self._last_activity_s)

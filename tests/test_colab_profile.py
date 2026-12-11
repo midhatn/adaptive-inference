@@ -338,5 +338,41 @@ class WheelRecordVerificationTests(unittest.TestCase):
         self.assertIn("disk_gib", low_disk["capacity_deficit"]["deficit"])
 
 
+    def test_llamacpp_profile_guardrails_and_legacy_strata_roundtrip(self) -> None:
+        t4 = ColabProfile.t4_preset()
+        self.assertEqual(t4.backend_kind, "llamacpp")
+        self.assertEqual(t4.load_mode, "mmap")
+        self.assertEqual(t4.lazy_mode, "on")
+        self.assertEqual(t4.cache_ram_mib, 0)
+        self.assertFalse(t4.vram_elastic)
+        self.assertEqual(ColabProfile.from_dict(t4.to_dict()), t4)
+
+        l4 = ColabProfile.l4_preset()
+        self.assertEqual(l4.backend_kind, "llamacpp")
+        self.assertEqual(l4.load_mode, "auto")
+        self.assertEqual(l4.lazy_mode, "auto")
+        self.assertFalse(l4.vram_elastic)
+
+        for field_name, bad_val in (
+            ("load_mode", "dio"),
+            ("load_mode", "auto"),
+            ("lazy_mode", "off"),
+            ("cache_ram_mib", 4096),
+            ("vram_elastic", True),
+        ):
+            bad = t4.to_dict()
+            bad[field_name] = bad_val
+            with self.subTest(field=field_name, val=bad_val):
+                with self.assertRaises(ColabProfileError):
+                    ColabProfile.from_dict(bad)
+
+        legacy = ColabProfile.t4_preset(backend_kind="strata")
+        legacy_dict = legacy.to_dict()
+        legacy_dict.pop("backend_kind", None)
+        loaded_legacy = ColabProfile.from_dict(legacy_dict)
+        self.assertEqual(loaded_legacy.backend_kind, "strata")
+        self.assertTrue(loaded_legacy.vram_elastic)
+
+
 if __name__ == "__main__":
     unittest.main()

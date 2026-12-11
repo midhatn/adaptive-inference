@@ -68,8 +68,17 @@ from adaptive_inference.colab.linux_recipes import (
     verify_linux_cpp_artifacts,
     verify_linux_video_artifacts,
 )
+from adaptive_inference.colab.llamacpp_adapter import (
+    DEFAULT_MODEL_ID,
+    LlamaCppLaunchSpec,
+    LlamaCppLinuxAdapter,
+    LlamaCppUnsupportedOperationError,
+    read_container_memory,
+)
 from adaptive_inference.colab.nvml_linux import LinuxNvmlReader
 from adaptive_inference.colab.profile import (
+    DEFAULT_BACKEND_KIND,
+    LLAMACPP_TARGET_VERSION,
     REQUIRED_MAX_CONTEXT,
     REQUIRED_MAX_TOKENS,
     REQUIRED_REASONING_BUDGET_TOKENS,
@@ -80,7 +89,6 @@ from adaptive_inference.colab.profile import (
 from adaptive_inference.colab.strata_adapter import (
     StrataLaunchSpec,
     StrataLinuxAdapter,
-    read_container_memory,
 )
 from adaptive_inference.config import Config
 from adaptive_inference.handoff import ToolRequirements
@@ -363,6 +371,7 @@ def build_vision_review_payload(
     max_tokens: int = REQUIRED_MAX_TOKENS,
     reasoning_effort: str = REQUIRED_REASONING_EFFORT,
     embed_bytes: bool = True,
+    backend_kind: str = DEFAULT_BACKEND_KIND,
 ) -> dict[str, Any]:
     """Build OpenAI-compatible multimodal critique payload without low `max_tokens` truncation."""
     if max_tokens < 1024:
@@ -384,28 +393,39 @@ def build_vision_review_payload(
     for p in image_paths:
         url = _image_data_url(p) if embed_bytes else f"file://{p.as_posix()}"
         content.append({"type": "image_url", "image_url": {"url": url}})
-    return {
+    payload: dict[str, Any] = {
         "model": model,
         "messages": [{"role": "user", "content": content}],
         "max_tokens": int(max_tokens),
         "reasoning_effort": reasoning_effort,
-        "reasoning_budget_tokens": REQUIRED_REASONING_BUDGET_TOKENS,
     }
+    # Under backend_kind="llamacpp", reasoning-budget=8192 is enforced in the llama-server
+    # preset INI and adapters.prepare_request("llamacpp", body) forbids Strata-only body keys.
+    if backend_kind == "strata":
+        payload["reasoning_budget_tokens"] = REQUIRED_REASONING_BUDGET_TOKENS
+    return payload
 
 
 def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
     """Emit a validated hardware-partitioned live execution plan without needing a GPU."""
+    backend_kind = getattr(args, "backend", DEFAULT_BACKEND_KIND)
     profile = (
-        ColabProfile.t4_preset(local_state_dir=args.local_dir, persist_dir=args.persist_dir)
+        ColabProfile.t4_preset(
+            backend_kind=backend_kind, local_state_dir=args.local_dir, persist_dir=args.persist_dir
+        )
         if args.tier == "t4"
-        else ColabProfile.l4_preset(local_state_dir=args.local_dir, persist_dir=args.persist_dir)
+        else ColabProfile.l4_preset(
+            backend_kind=backend_kind, local_state_dir=args.local_dir, persist_dir=args.persist_dir
+        )
     )
     h3_spec = build_default_h3_prompt_spec()
     plan: dict[str, Any] = {
         "schema": "adaptive.colab.live-e2e-plan.v1",
         "evidence_tier": "dry_run_plan_only",
         "tier": args.tier,
+        "backend_kind": backend_kind,
         "versions": {
+            "llamacpp": LLAMACPP_TARGET_VERSION,
             "strata": STRATA_TARGET_VERSION,
             "comfyui": COMFYUI_TARGET_VERSION,
             "hermes": profile.hermes_version,
@@ -421,17 +441,31 @@ def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
     }
     if args.tier == "t4":
         plan["partition_role"] = "low_ram_always_on_contention_tools_and_recovery"
-        plan["stages"] = [
-            "load_iq3s_mmap_experts_ple_io_direct",
-            "tier1_vram_shrink_1400_and_restore_0",
-            "live_gateway_v1_completion",
-            "external_pgid_nvenc_and_cpu_contention_to_tier2_park",
-            "hysteresis_auto_resume_distinct_owner",
-            "cpp17_stdout_interrupt_and_retry_23_units",
-            "nvenc_testclip_90_frames_job_memory_none",
-            "atomic_snapshot_sync_and_restore",
-            "hermes_persistence_session_check",
-        ]
+        plan["stages"] = (
+            [
+                "load_iq3s_llamacpp_lm_mmap_lzm_on_cmoe_cache_ram_0",
+                "verify_tier1_shrink_vram_refused_fail_closed",
+                "live_gateway_v1_completion",
+                "external_pgid_nvenc_and_cpu_contention_to_tier2_park",
+                "hysteresis_auto_resume_distinct_owner",
+                "cpp17_stdout_interrupt_and_retry_23_units",
+                "nvenc_testclip_90_frames_job_memory_none",
+                "atomic_snapshot_sync_and_restore",
+                "hermes_persistence_session_check",
+            ]
+            if backend_kind == "llamacpp"
+            else [
+                "load_iq3s_mmap_experts_ple_io_direct",
+                "tier1_vram_shrink_1400_and_restore_0",
+                "live_gateway_v1_completion",
+                "external_pgid_nvenc_and_cpu_contention_to_tier2_park",
+                "hysteresis_auto_resume_distinct_owner",
+                "cpp17_stdout_interrupt_and_retry_23_units",
+                "nvenc_testclip_90_frames_job_memory_none",
+                "atomic_snapshot_sync_and_restore",
+                "hermes_persistence_session_check",
+            ]
+        )
     else:
         plan["partition_role"] = "heavy_autonomous_media_test_20step_141f"
         plan["turbo_workflow"] = build_turbo_q8_workflow(seed=args.image_seed)
@@ -450,6 +484,7 @@ def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
             image_paths=[Path("turbo_q8_ref.png"), Path("contact_sheet_3x2.png")],
             max_tokens=args.vision_max_tokens,
             embed_bytes=False,
+            backend_kind=backend_kind,
         )
         plan["comfy_flags"] = ["--cache-none", "--listen", "127.0.0.1", "--port", str(args.comfy_port)]
         plan["revalidated_ram_floor_gib"] = args.revalidated_ram_floor_gib
@@ -513,19 +548,41 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
-    if not sys.platform.startswith("linux"):
-        raise RuntimeError("Live T4 E2E requires a Linux Colab Tesla T4 host (use --dry-run-plan off-host)")
-    profile = ColabProfile.load(args.profile) if args.profile else ColabProfile.t4_preset(
-        local_state_dir=args.local_dir, persist_dir=args.persist_dir
-    )
-    local_dir = args.local_dir.expanduser().resolve()
-    persist_dir = (args.persist_dir or (local_dir.parent / "adaptive_persist_t4")).expanduser().resolve()
-    local_dir.mkdir(parents=True, exist_ok=True)
+def _build_live_adapter_and_gateway(
+    profile: ColabProfile,
+    local_dir: Path,
+    *,
+    tier: str,
+    vram_timeout_s: float,
+    ready_timeout_s: float,
+) -> tuple[Any, Config]:
+    if profile.backend_kind == "llamacpp":
+        cfg_path = local_dir / "llamacpp.json"
+        if not cfg_path.is_file():
+            raise FileNotFoundError(
+                f"Missing {cfg_path}; run examples/colab/setup_colab.py --tier {tier} --backend llamacpp first"
+            )
+        spec = LlamaCppLaunchSpec.from_config_file(cfg_path)
+        adapter = LlamaCppLinuxAdapter(
+            spec,
+            require_low_ram_flags=(tier == "t4"),
+            ready_timeout_s=ready_timeout_s,
+            state_dir=local_dir,
+        )
+        gw_cfg = Config(
+            host="127.0.0.1",
+            port=profile.gateway.port,
+            backend_kind="llamacpp",
+            backend_url=f"http://{spec.host}:{spec.port}/v1",
+            backend_revision=f"llamacpp-{profile.llamacpp_version}",
+        )
+        return adapter, gw_cfg
+
     strata_cfg_path = local_dir / "strata.json"
     if not strata_cfg_path.is_file():
-        raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier t4 first")
-
+        raise FileNotFoundError(
+            f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier {tier} --backend strata first"
+        )
     from adaptive_inference.cli import _resolve_strata_executable
 
     strata_exe, strata_mode, control_dir = _resolve_strata_executable(profile)
@@ -533,21 +590,51 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
         executable=strata_exe,
         config_path=strata_cfg_path,
         ready_file=local_dir / "strata-ready.json",
-        port=18098,
+        port=profile.strata_port,
         mode=strata_mode,
         cwd=control_dir,
         strata_control_dir=control_dir,
-        vram_elastic=True,
-        low_ram_t4=True,
+        vram_elastic=profile.vram_elastic,
+        low_ram_t4=(tier == "t4"),
     )
-    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=300.0)
+    adapter = StrataLinuxAdapter(
+        spec,
+        vram_timeout_s=vram_timeout_s,
+        ready_timeout_s=ready_timeout_s,
+        state_dir=local_dir,
+    )
+    gw_cfg = Config(
+        host="127.0.0.1",
+        port=profile.gateway.port,
+        backend_kind="strata",
+        backend_url=f"http://127.0.0.1:{profile.strata_port}/v1",
+        backend_revision=f"strata-{profile.strata_version}",
+    )
+    return adapter, gw_cfg
+
+
+async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("Live T4 E2E requires a Linux Colab Tesla T4 host (use --dry-run-plan off-host)")
+    profile = ColabProfile.load(args.profile) if args.profile else ColabProfile.t4_preset(
+        backend_kind=args.backend, local_state_dir=args.local_dir, persist_dir=args.persist_dir
+    )
+    local_dir = args.local_dir.expanduser().resolve()
+    persist_dir = (args.persist_dir or (local_dir.parent / "adaptive_persist_t4")).expanduser().resolve()
+    local_dir.mkdir(parents=True, exist_ok=True)
+    adapter, gw_cfg = _build_live_adapter_and_gateway(
+        profile,
+        local_dir,
+        tier="t4",
+        vram_timeout_s=args.vram_timeout_s,
+        ready_timeout_s=300.0,
+    )
     policy = ColabContentionPolicy(recovery_s=5.0)
     host_ref: list[ColabHost] = []
     reader = LinuxActivityReader(
         owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
         interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
     )
-    gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
     host = ColabHost(
         gw_cfg,
         local_dir=local_dir,
@@ -579,9 +666,16 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             "vram_used_mib": gpu.used_mib,
             "vram_free_mib": gpu.free_mib,
         }
-        shrunk = await adapter.shrink_vram(1400)
-        restored_vram = await adapter.restore_vram(0)
-        result["tier1_vram"] = {"shrink": shrunk, "restore": restored_vram}
+        if profile.backend_kind == "llamacpp":
+            try:
+                await adapter.shrink_vram(1400)
+                raise RuntimeError("Expected LlamaCppLinuxAdapter.shrink_vram to fail closed")
+            except LlamaCppUnsupportedOperationError as exc:
+                result["tier1_vram"] = {"supported": False, "fail_closed_refusal": str(exc)}
+        else:
+            shrunk = await adapter.shrink_vram(1400)
+            restored_vram = await adapter.restore_vram(0)
+            result["tier1_vram"] = {"shrink": shrunk, "restore": restored_vram}
 
         t_inf = time.monotonic()
         async with ClientSession(timeout=ClientTimeout(total=600), trust_env=False) as client:
@@ -622,13 +716,32 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
         ctest_exe = LinuxExecutable.from_path(Path(shutil.which("ctest") or "/usr/bin/ctest"))
         cxx_exe = LinuxExecutable.from_path(Path(shutil.which("g++") or "/usr/bin/g++"))
         make_exe = LinuxExecutable.from_path(Path(shutil.which("make") or "/usr/bin/make"))
-        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, compiler=cxx_exe, make=make_exe)
-        cpp_spec = TaskSpec.compiler_stdout_demo()
+        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, compiler=cxx_exe, make=make_exe, environment=(("PATH", "/usr/bin:/bin"),))
+        from adaptive_inference.task_spec import BUDGET, COMPILER_SCHEMA, VIDEO_SCHEMA
+        from adaptive_inference.colab.linux_recipes import CPP_RECIPE_ID, VIDEO_RECIPE_ID
+
+        cpp_spec = TaskSpec(
+            {
+                "schema": COMPILER_SCHEMA,
+                "prompt": "Print exactly 23 units to stdout.",
+                "inputs": [],
+                "outputs": [],
+                "budget": dict(BUDGET),
+                "validation": {"validator": None},
+                "compiler": {
+                    "recipe_id": CPP_RECIPE_ID,
+                    "expected_stdout": "23 units\n",
+                    "max_source_chars": 4096,
+                    "max_runs": 4,
+                },
+            }
+        )
+        cpp_args = {"recipe_id": CPP_RECIPE_ID, "source": '#include <iostream>\nint main() { std::cout << "23 units\\n"; return 0; }\n'}
         cpp_op = hashlib.md5(b"t4-live-cpp-pass").hexdigest()
         cpp_recipe = prepare_linux_cpp_recipe(
             cpp_settings,
             spec=cpp_spec,
-            args={},
+            args=cpp_args,
             operation_id=cpp_op,
             root=work_tools,
         )
@@ -637,7 +750,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             cpp_recipe,
             task_deadline=time.monotonic() + cpp_settings.max_seconds,
         )
-        cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, result=cpp_res)
+        cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args=cpp_args, operation_id=cpp_op, result=cpp_res)
 
         ffmpeg_exe = LinuxExecutable.from_path(Path(shutil.which("ffmpeg") or "/usr/bin/ffmpeg"))
         ffprobe_exe = LinuxExecutable.from_path(Path(shutil.which("ffprobe") or "/usr/bin/ffprobe"))
@@ -696,37 +809,24 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     if not sys.platform.startswith("linux"):
         raise RuntimeError("Live L4 E2E requires a Linux Colab NVIDIA L4 host (use --dry-run-plan off-host)")
     profile = ColabProfile.load(args.profile) if args.profile else ColabProfile.l4_preset(
-        local_state_dir=args.local_dir, persist_dir=args.persist_dir
+        backend_kind=args.backend, local_state_dir=args.local_dir, persist_dir=args.persist_dir
     )
     local_dir = args.local_dir.expanduser().resolve()
     persist_dir = (args.persist_dir or (local_dir.parent / "adaptive_persist_l4")).expanduser().resolve()
     local_dir.mkdir(parents=True, exist_ok=True)
-    strata_cfg_path = local_dir / "strata.json"
-    if not strata_cfg_path.is_file():
-        raise FileNotFoundError(f"Missing {strata_cfg_path}; run examples/colab/setup_colab.py --tier l4 first")
-
-    from adaptive_inference.cli import _resolve_strata_executable
-
-    strata_exe, strata_mode, control_dir = _resolve_strata_executable(profile)
-    spec = StrataLaunchSpec(
-        executable=strata_exe,
-        config_path=strata_cfg_path,
-        ready_file=local_dir / "strata-ready.json",
-        port=18098,
-        mode=strata_mode,
-        cwd=control_dir,
-        strata_control_dir=control_dir,
-        vram_elastic=True,
-        low_ram_t4=False,
+    adapter, gw_cfg = _build_live_adapter_and_gateway(
+        profile,
+        local_dir,
+        tier="l4",
+        vram_timeout_s=args.vram_timeout_s,
+        ready_timeout_s=360.0,
     )
-    adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=360.0)
     policy = ColabContentionPolicy(recovery_s=5.0)
     host_ref: list[ColabHost] = []
     reader = LinuxActivityReader(
         owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
         interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
     )
-    gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
     host = ColabHost(
         gw_cfg,
         local_dir=local_dir,
@@ -823,7 +923,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         host.controller.complete_tool(grant, owned_processes_exited=True)
         grant = None
         restore_deadline = time.monotonic() + 360.0
-        while host.controller.state != "serving":
+        while host.controller.state != "ready":
             if host.controller.fault is not None:
                 raise RuntimeError(f"Controller faulted while restoring IQ3_S: {host.controller.fault}")
             if time.monotonic() >= restore_deadline:
@@ -840,6 +940,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
             model=args.model_name,
             image_paths=[img_src, Path(frames_info["contact_sheet"])],
             max_tokens=args.vision_max_tokens,
+            backend_kind=profile.backend_kind,
         )
         t_vis = time.monotonic()
         async with ClientSession(timeout=ClientTimeout(total=1200), trust_env=False) as client:
@@ -891,10 +992,11 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tier", choices=("t4", "l4"), required=True)
+    parser.add_argument("--backend", choices=("llamacpp", "strata"), default=DEFAULT_BACKEND_KIND)
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--local-dir", type=Path, default=Path("/tmp/adaptive_state"))
     parser.add_argument("--persist-dir", type=Path)
-    parser.add_argument("--model-name", default="iq3_s")
+    parser.add_argument("--model-name", default=DEFAULT_MODEL_ID)
     parser.add_argument("--vram-timeout-s", type=float, default=30.0)
     parser.add_argument("--t4-max-tokens", type=int, default=REQUIRED_MAX_TOKENS)
     parser.add_argument("--vision-max-tokens", type=int, default=REQUIRED_MAX_TOKENS)

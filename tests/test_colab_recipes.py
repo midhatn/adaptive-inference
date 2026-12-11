@@ -847,5 +847,16 @@ class ComfyCapacityAndAutonomousMediaValidationTests(unittest.TestCase):
         self.assertTrue(comp["semantic_audio_passed"])
 
 
+    def test_linux_executable_from_path_hashes_and_rejects_relative(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "tool.sh"
+            exe.write_bytes(b"#!/bin/sh\necho ok\n")
+            pinned = LinuxExecutable.from_path(exe)
+            self.assertEqual(pinned.path, exe)
+            self.assertEqual(pinned.verify(), exe.resolve())
+            with self.assertRaises(ValueError):
+                LinuxExecutable.from_path(Path("relative/tool.sh"))
+
+
 if __name__ == "__main__":
     unittest.main()
