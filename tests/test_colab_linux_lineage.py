@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 import colab_linux_lineage as lineage
-from paused_expiry_lineage import fingerprint
+from colab_linux_lineage import fingerprint
 
 
 class ColabLinuxLineageTests(unittest.TestCase):

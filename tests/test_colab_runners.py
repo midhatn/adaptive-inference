@@ -523,5 +523,46 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
         self.assertNotIn("ToolRequirements(ram_gib=32.0", source)
 
 
+    def test_setup_colab_enables_direct_io_mmap_on_l4_when_model_exceeds_host_ram(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model_dir = root / "model"
+            llama_dir = root / "llama"
+            (llama_dir / "bin").mkdir(parents=True)
+            (llama_dir / "bin" / "llama-server").write_bytes(b"bin")
+            model_dir.mkdir()
+            s1 = model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+            s1.write_bytes(b"s1")
+            # Simulate an 84 GiB GGUF exceeding 80% of 52 GiB L4 RAM by setting host_ram_gib tiny
+            l4_large = setup_colab.build_llamacpp_iq3s_config(
+                model_dir=model_dir,
+                llamacpp_dir=llama_dir,
+                preset_path=root / "l4_large.ini",
+                tier="l4",
+                host_ram_gib=0.0,
+            )
+            self.assertTrue(l4_large.direct_io_moe_cache)
+            self.assertEqual(l4_large.load_mode, "mmap")
+            self.assertEqual(l4_large.lazy_mode, "on")
+            self.assertEqual(l4_large.build_env({}).get("LLAMA_MOE_CACHE_DIRECT_IO"), "1")
+
+            nv_env = dict(
+                live_colab_e2e.build_linux_nvenc_env(
+                    {
+                        "PATH": "/usr/bin:/bin",
+                        "HOME": "/root",
+                        "LD_LIBRARY_PATH": "/custom/lib",
+                        "NVIDIA_DRIVER_CAPABILITIES": "compute,utility,video",
+                        "SECRET_TOKEN": "should-not-leak",
+                    }
+                )
+            )
+            self.assertEqual(nv_env["PATH"], "/usr/bin:/bin")
+            self.assertEqual(nv_env["HOME"], "/root")
+            self.assertIn("/custom/lib", nv_env["LD_LIBRARY_PATH"])
+            self.assertEqual(nv_env["NVIDIA_DRIVER_CAPABILITIES"], "compute,utility,video")
+            self.assertNotIn("SECRET_TOKEN", nv_env)
+
+
 if __name__ == "__main__":
     unittest.main()

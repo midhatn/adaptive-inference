@@ -540,6 +540,30 @@ def _comfy_wait_prompt(
     raise TimeoutError(f"ComfyUI prompt {prompt_id} exceeded {timeout_s}s")
 
 
+def build_linux_nvenc_env(base_env: Mapping[str, str] | None = None) -> tuple[tuple[str, str], ...]:
+    """Build an explicit, sanitized environment tuple for Linux FFmpeg h264_nvenc execution."""
+    source = os.environ if base_env is None else base_env
+    pairs: list[tuple[str, str]] = []
+    default_path = "/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    pairs.append(("PATH", str(source.get("PATH") or default_path)))
+    if source.get("HOME"):
+        pairs.append(("HOME", str(source["HOME"])))
+    lib_candidates = ["/usr/lib64-nvidia", "/usr/local/nvidia/lib64", "/usr/local/nvidia/lib"]
+    existing_ld = [p for p in str(source.get("LD_LIBRARY_PATH", "")).split(":") if p]
+    ld_parts: list[str] = []
+    for entry in (*lib_candidates, *existing_ld):
+        if entry in existing_ld or Path(entry).is_dir():
+            if entry not in ld_parts:
+                ld_parts.append(entry)
+    if ld_parts:
+        pairs.append(("LD_LIBRARY_PATH", ":".join(ld_parts)))
+    for key in ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES", "NVIDIA_DRIVER_CAPABILITIES"):
+        val = source.get(key)
+        if val:
+            pairs.append((key, str(val)))
+    return tuple(pairs)
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -759,23 +783,30 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
 
         ffmpeg_exe = LinuxExecutable.from_path(Path(shutil.which("ffmpeg") or "/usr/bin/ffmpeg"))
         ffprobe_exe = LinuxExecutable.from_path(Path(shutil.which("ffprobe") or "/usr/bin/ffprobe"))
-        vid_env = (
-            (("LD_LIBRARY_PATH", "/usr/lib64-nvidia"),)
-            if Path("/usr/lib64-nvidia").is_dir()
-            else ()
-        )
+        vid_env = build_linux_nvenc_env()
         vid_settings = LinuxVideoSettings(
             ffmpeg=ffmpeg_exe,
             ffprobe=ffprobe_exe,
             environment=vid_env,
             job_memory_mib=None,
         )
-        vid_spec = TaskSpec.video_testclip_demo()
+        vid_spec = TaskSpec(
+            {
+                "schema": VIDEO_SCHEMA,
+                "prompt": "Generate the fixed 90-frame H.264 NVENC test clip.",
+                "inputs": [],
+                "outputs": [],
+                "budget": dict(BUDGET),
+                "validation": {"validator": None},
+                "video": {"recipe_id": VIDEO_RECIPE_ID, "max_runs": 2},
+            }
+        )
+        vid_args = {"recipe_id": VIDEO_RECIPE_ID}
         vid_op = hashlib.md5(b"t4-live-vid-pass").hexdigest()
         vid_recipe = prepare_linux_video_recipe(
             vid_settings,
             spec=vid_spec,
-            args={},
+            args=vid_args,
             operation_id=vid_op,
             root=work_tools,
         )
@@ -784,7 +815,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             vid_recipe,
             task_deadline=time.monotonic() + vid_settings.max_seconds,
         )
-        verify_linux_video_artifacts(work_tools, spec=vid_spec, args={}, operation_id=vid_op, result=vid_res)
+        verify_linux_video_artifacts(work_tools, spec=vid_spec, args=vid_args, operation_id=vid_op, result=vid_res)
         result["m4_live_tools"] = {
             "cpp_status": cpp_res.get("status"),
             "cpp_verified": cpp_ver,
@@ -824,7 +855,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         local_dir,
         tier="l4",
         vram_timeout_s=args.vram_timeout_s,
-        ready_timeout_s=360.0,
+        ready_timeout_s=540.0,
     )
     policy = ColabContentionPolicy(recovery_s=5.0)
     host_ref: list[ColabHost] = []
@@ -928,7 +959,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         t_restore = time.monotonic()
         host.controller.complete_tool(grant, owned_processes_exited=True)
         grant = None
-        restore_deadline = time.monotonic() + 360.0
+        restore_deadline = time.monotonic() + 540.0
         while host.controller.state != "ready":
             if host.controller.fault is not None:
                 raise RuntimeError(f"Controller faulted while restoring IQ3_S: {host.controller.fault}")

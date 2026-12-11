@@ -5,11 +5,27 @@ Reuse the reboot-budget complete-file SHA and portable-AST projection. Retained
 separate tests; this view transfers no historical qualification.
 """
 import ast
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
+import sys
 
-from paused_expiry_lineage import fingerprint
+from paused_expiry_lineage import fingerprint as _base_fingerprint
+
+
+def fingerprint(node):
+    """Portable AST digest matching Python 3.11/3.12 fixtures on Python 3.13+ without touching ast_preservation.py."""
+    if sys.version_info < (3, 13):
+        return _base_fingerprint(node)
+    tree = deepcopy(node)
+    for item in ast.walk(tree):
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and hasattr(item, 'type_params'):
+            params = item.type_params
+            if type(params) is not list or params:
+                raise ValueError('New or invalid type parameters are outside the preserved Python 3.11 source')
+            del item.type_params
+    return hashlib.sha256(ast.dump(tree, include_attributes=False, show_empty=True).encode()).hexdigest()
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = 'provenance/colab-linux-runtime'
