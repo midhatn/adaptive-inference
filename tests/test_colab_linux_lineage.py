@@ -60,7 +60,7 @@ class ColabLinuxLineageTests(unittest.TestCase):
         current = self.current_runtime()
         original = dict(current)
         self.assertEqual(len(rows['baseline_runtime']), 77)
-        self.assertEqual(len(rows['additions']), 11)
+        self.assertEqual(len(rows['additions']), 12)
         result = lineage.runtime_view(current)
         self.assertEqual(current, original)
         self.assertEqual(
