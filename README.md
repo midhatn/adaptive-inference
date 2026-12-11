@@ -62,10 +62,16 @@ snapshots, **`ggml-org/llama.cpp` (`b13171` / `88405c1af`, default
 vision + Router Mode/PGID Tier-2 park/restore for the locked `IQ3_S` baseline
 (failing closed on unsupported Tier-1 elastic VRAM shrink), `Hermes v0.23.6`
 persistence, and `ComfyUI v0.47.4` capacity/media validation. The `llama.cpp`
-adapter passed `real_end_to_end` verification on a dual 16 GB CUDA Linux
-workstation (warm start, text & 2-image CPU `mmproj` vision, `cpp17-stdout.v1`
-Tier-2 park/build/distinct-owner restore, and clean `0`-PID shutdown); live
-Colab T4 and L4 `llama.cpp` qualification runs remain next. Legacy
+adapter passed hardware-partitioned `real_end_to_end` verification across a dual
+16 GB CUDA Linux workstation (warm start, text & 2-image CPU `mmproj` vision,
+`cpp17-stdout.v1` handoff, `/v1` vs `/background/v1` priority, and 3-cycle real
+`SIGKILL` soak across 4 distinct owners with 0 MiB VRAM drift), live Google
+Colab Tesla T4 (low-RAM `2.05 GiB` `-lm mmap -lzm on` + `LLAMA_MOE_CACHE_DIRECT_IO=1`,
+3 distinct owners, external NVENC contention, `nvenc-testclip.v1` + `cpp17-stdout.v1`,
+honest Q8 refusal), and live Google Colab NVIDIA L4 (all 8 phases: `IQ3_S` load,
+Tier-2 park, `ComfyUI v0.47.4` `Turbo Q8_0` + 20-step 141-frame `MiniMax-H3 Ref2VA`,
+one-shot zero-PSI `172.3 s` auto-restore, full-budget `max_tokens=10923` 2-image
+CPU `mmproj` vision critique, MP4 validation, and `0`-PID shutdown). Legacy
 `backend_kind="strata"` and historical hardware-partitioned live Colab T4 and L4
 receipts (`Strata v0.2.28`/`v0.2.29` + `ComfyUI v0.47.0`/`v0.47.4`) plus
 retained material limitations (official 8-bit `safetensors` for MiniMax-H3, L4
@@ -228,7 +234,10 @@ Generic profiles do not resize a backend's cache, move KV state or preempt nativ
 
 ## Evidence and lineage
 
-The latest Linux/Colab backend verification (`evidence_tier="real_end_to_end"`, PR #46) exercised **`ggml-org/llama.cpp` `b13171` (`88405c1af`, CUDA 12.8 prebuilt)** through `ColabHost` and `LlamaCppLinuxAdapter` on a dual 16 GB CUDA Linux workstation using the unchanged locked `IQ3_S` + CPU `mmproj` baseline (`65,536` context, `q8_0` KV, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning-budget=8192` in INI). Warm host startup completed in `3.97 s` with fail-closed Tier-1 shrink refusal (`LlamaCppUnsupportedOperationError`); gateway `/v1/chat/completions` returned HTTP `200` (`finish_reason="stop"`) in `8.18 s` (`~18.3 tok/s`) for text and `5.86 s` (`~20.7 tok/s`) for 2-image CPU `mmproj` vision (`reasoning_budget_tokens` omitted from HTTP body); a `cpp17-stdout.v1` tool handoff performed Tier-2 router unload/park, CMake/g++/CTest build and exact SHA-256 verification (`3.36 s`), and auto-restore (`4.00 s`) with a distinct verified `owner_id`; and `host.close()` left `0` compute PIDs with full VRAM reclaimed. Live Colab T4 and L4 `llama.cpp` qualification runs remain separate and open.
+The latest Linux/Colab backend verification (`evidence_tier="real_end_to_end"`, PRs #46–#50, `main` `fb00583`) exercised **`ggml-org/llama.cpp` `b13171` (`88405c1af`, CUDA 12.8 prebuilt)** through `ColabHost` and `LlamaCppLinuxAdapter` using the unchanged locked `IQ3_S` + CPU `mmproj` baseline (`65,536` context, `q8_0` KV, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning-budget=8192` in INI) across three hardware tiers:
+- **Dual 16 GB CUDA Linux workstation:** `3.97 s` warm start, fail-closed Tier-1 shrink refusal, HTTP `200` text (`8.18 s`, `~18.3 tok/s`) & 2-image CPU `mmproj` vision (`5.86 s`, `~20.7 tok/s`), `cpp17-stdout.v1` Tier-2 park/build/distinct-owner restore (`4.00 s`), live `/v1` vs `/background/v1` priority ordering, and a **3-cycle real `SIGKILL` fault-injected soak** across 4 distinct verified owners with `0 MiB` VRAM drift, atomic `TaskStore` snapshot restore, and `0`-PID shutdown.
+- **Live Google Colab Tesla T4 (`15 GiB` VRAM / `11.53 GiB` free RAM):** `-lm mmap -lzm on` + `LLAMA_MOE_CACHE_DIRECT_IO=1` cold load (`348.61 s`, `2.05 GiB` RAM used), HTTP `200` `finish_reason="stop"` (`0.529 tok/s`), external `h264_nvenc` + CPU contention → Tier-2 park → auto-resume across 3 distinct owners, honest Q8 MiniMax-H3 refusal, `nvenc-testclip.v1` (`h264_nvenc` `1280×720` `90` frames) + `cpp17-stdout.v1` verified under `ColabHost`, and `14,912.7 MiB` free VRAM clean close.
+- **Live Google Colab NVIDIA L4 (`22.6 GiB` VRAM / `51.23 GiB` free RAM):** All 8 phases passed (`2,614.93 s`, exit 0) using PR #50's auto direct-IO lazy mmap (`-lm mmap -lzm on`, `LLAMA_MOE_CACHE_DIRECT_IO=1`, `--moe-cache-mib 12288`): `167.56 s` `IQ3_S` + CPU `mmproj` load (`49.61 GiB` free RAM) → `5.03 s` Tier-2 park (`22,563 MiB` free VRAM) → `ComfyUI v0.47.4` `Turbo Q8_0` `1024×576` (`68.39 s`) → 20-step `MiniMax-H3 Ref2VA` 141-frame (`1,113.71 s`, min `1.169 GiB` RAM) → **one-shot zero-PSI auto-restore (`172.26 s`, distinct owner)** → full-budget (`max_tokens=10923`) 2-image CPU `mmproj` vision critique HTTP `200` (`434.05 s`, `2,261` completion tokens) → MP4 + technical audio validation (`960×544`, `141` frames, `24 fps`, `5.875 s`, `-19.19 dBFS` RMS, `0.0417 s` A/V onset delta; semantic audio honestly left `incomplete`) → clean `0`-PID shutdown. Earlier retained incomplete T4/L4 runs and root-cause analyses are documented in [evidence](docs/evidence.md).
 
 The latest [complete handoff qualification](provenance/windows-handoff/controlled-11/README.md) used **IQ3_S through the Windows Strata/Hermes composition**, retaining context 65,536, output allowance 10,923 and high/8,192 reasoning settings. Both independently checked arithmetic tasks succeeded on their first attempts. Two 45-second foreground animation windows met the declared 25-ms p95 paint-interval budget, a GPU encode produced 90 checked frames, and Hermes resumed its original task after a safe worker restart with one report write. These are measured paint-submission intervals, not physical input latency. Earlier baseline runs use different runtime/native revisions, so this result makes no comparative performance-improvement claim.
 
