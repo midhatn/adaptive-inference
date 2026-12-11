@@ -715,12 +715,16 @@ class LlamaCppLinuxAdapter:
         self._scheduler_probe = probe
 
     def owned_pgids(self) -> set[int]:
-        """Return thread-safe union of router PGID and any discovered child worker PGIDs."""
-        owned = set(self.job.owned_pgids())
+        """Return thread-safe live PGIDs owned by this adapter (router handle + live descendant PGIDs)."""
+        pgids = set(self.job.owned_pgids())
         with self._pgid_lock:
-            self._tracked_descendant_pgids.update(owned)
-            owned.update(self._tracked_descendant_pgids)
-        return {int(g) for g in owned if int(g) > 0}
+            if self._handle is not None:
+                for desc_pgid in list(self._tracked_descendant_pgids):
+                    if desc_pgid not in pgids and self.job._is_descendant_pgid_live(desc_pgid):
+                        if self._ops.list_pgid_pids(desc_pgid):
+                            pgids.add(desc_pgid)
+            self._tracked_descendant_pgids.update(pgids)
+        return {int(g) for g in pgids if int(g) > 0}
 
     def _get_nvml_reader(self) -> LinuxNvmlReader:
         if self._nvml_reader is None:

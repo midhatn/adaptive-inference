@@ -716,13 +716,32 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
         ctest_exe = LinuxExecutable.from_path(Path(shutil.which("ctest") or "/usr/bin/ctest"))
         cxx_exe = LinuxExecutable.from_path(Path(shutil.which("g++") or "/usr/bin/g++"))
         make_exe = LinuxExecutable.from_path(Path(shutil.which("make") or "/usr/bin/make"))
-        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, compiler=cxx_exe, make=make_exe)
-        cpp_spec = TaskSpec.compiler_stdout_demo()
+        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, compiler=cxx_exe, make=make_exe, environment=(("PATH", "/usr/bin:/bin"),))
+        from adaptive_inference.task_spec import BUDGET, COMPILER_SCHEMA, VIDEO_SCHEMA
+        from adaptive_inference.colab.linux_recipes import CPP_RECIPE_ID, VIDEO_RECIPE_ID
+
+        cpp_spec = TaskSpec(
+            {
+                "schema": COMPILER_SCHEMA,
+                "prompt": "Print exactly 23 units to stdout.",
+                "inputs": [],
+                "outputs": [],
+                "budget": dict(BUDGET),
+                "validation": {"validator": None},
+                "compiler": {
+                    "recipe_id": CPP_RECIPE_ID,
+                    "expected_stdout": "23 units\n",
+                    "max_source_chars": 4096,
+                    "max_runs": 4,
+                },
+            }
+        )
+        cpp_args = {"recipe_id": CPP_RECIPE_ID, "source": '#include <iostream>\nint main() { std::cout << "23 units\\n"; return 0; }\n'}
         cpp_op = hashlib.md5(b"t4-live-cpp-pass").hexdigest()
         cpp_recipe = prepare_linux_cpp_recipe(
             cpp_settings,
             spec=cpp_spec,
-            args={},
+            args=cpp_args,
             operation_id=cpp_op,
             root=work_tools,
         )
@@ -731,7 +750,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             cpp_recipe,
             task_deadline=time.monotonic() + cpp_settings.max_seconds,
         )
-        cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, result=cpp_res)
+        cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args=cpp_args, operation_id=cpp_op, result=cpp_res)
 
         ffmpeg_exe = LinuxExecutable.from_path(Path(shutil.which("ffmpeg") or "/usr/bin/ffmpeg"))
         ffprobe_exe = LinuxExecutable.from_path(Path(shutil.which("ffprobe") or "/usr/bin/ffprobe"))

@@ -21,18 +21,18 @@
       "source": "src/adaptive_inference/colab/hermes_bridge.py"
     },
     "colab/linux_activity.py": {
-      "ast_sha256": "8f5bdf9f485b5d783e5c33f437a729b3fc4ec42b8ccad6a62646bbd1d691e16c",
-      "sha256": "0af81799c1703912a076a60ee39ad60d3903350972d2bb64900b33da4b92108a",
+      "ast_sha256": "2de97910efe8f027d45909bea8c005a47f701283a278d1b345f85c532f60afc3",
+      "sha256": "4390c5bac3ad3399f6f2a746d755e851f798822916fe6945a85da705da63e34f",
       "source": "src/adaptive_inference/colab/linux_activity.py"
     },
     "colab/linux_recipes.py": {
-      "ast_sha256": "cac4b82f98fd8e1ebebb0d2bb5c9766fe9f64361ecabc046e1bf9834c11b5e33",
-      "sha256": "c16cd6474de0dbce340c0a3bc8ba230145b7275452bfb91d3ded520d7dfbaee5",
+      "ast_sha256": "6ba99921991f9d4e44dfc0705823f7f18fb8cb20739b12af745eb1359527f625",
+      "sha256": "d2e7e2d55985dbda4b19d2b6839436ab45898dc9168b73ac2ed1b7375e5c3acf",
       "source": "src/adaptive_inference/colab/linux_recipes.py"
     },
     "colab/llamacpp_adapter.py": {
-      "ast_sha256": "1848c32a09dec2b3f4bf53a55e2cd6cbe0bf53d2e2a36a53443c5c782c1c5631",
-      "sha256": "1ccb5f9d8fdfbda584ee2ad3d84d5794b4c108daaca22d7f1811969d9097f606",
+      "ast_sha256": "921db5aec4610d191b8844654f4ef2a3961203b572459c546f7b9fc944a38f34",
+      "sha256": "9a497aed2e78bb3bc0e338e2b14b530c7701a93e8f754ad89528874ee1f8c4ba",
       "source": "src/adaptive_inference/colab/llamacpp_adapter.py"
     },
     "colab/nvml_linux.py": {

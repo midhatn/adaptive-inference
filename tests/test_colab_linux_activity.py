@@ -481,5 +481,58 @@ class ColabContentionPolicyTests(unittest.TestCase):
         self.assertTrue(policy.allows_class("background"))
 
 
+    def test_interactive_v1_completion_does_not_poison_external_idle_or_park_llm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc_root = Path(tmp) / "proc"
+            proc_root.mkdir()
+            (proc_root / "stat").write_text("cpu  100 0 50 10000 0 0 0 0 0 0\n", encoding="utf-8")
+            (proc_root / "meminfo").write_text(
+                "MemTotal:       16777216 kB\nMemAvailable:   12582912 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
+                encoding="utf-8",
+            )
+            host_dir = proc_root / "100"
+            host_dir.mkdir()
+            (host_dir / "stat").write_text(
+                "100 (python3) S 1 100 100 0 -1 4194304 0 0 0 0 1 1 0 0 20 0 1 0 500 0 0\n",
+                encoding="utf-8",
+            )
+            (host_dir / "cmdline").write_bytes(b"python3\x00colab_host\x00")
+
+            now = [1000.0]
+            interactive = [False]
+            reader = LinuxActivityReader(
+                proc_root=proc_root,
+                host_pid=100,
+                host_pgid=100,
+                interactive_active_fn=lambda: interactive[0],
+                clock=lambda: now[0],
+                clk_tck=100,
+                initial_idle_s=120.0,
+            )
+            policy = ColabContentionPolicy(recovery_s=0.0, input_hold_s=60.0)
+            s0 = reader.sample()
+            self.assertTrue(policy.observe(s0, now[0]))
+
+            # Interactive /v1 request runs: LLM stays allowed, background closes
+            now[0] += 0.5
+            interactive[0] = True
+            s1 = reader.sample()
+            self.assertTrue(s1["interactive_requests_active"])
+            self.assertEqual(s1["session_input_idle_s"], 0.0)
+            self.assertTrue(policy.observe(s1, now[0]))
+            self.assertFalse(policy.yield_requested)
+            self.assertFalse(policy.allows_class("background"))
+
+            # Interactive /v1 request finishes: external idle must NOT be poisoned to 0s!
+            now[0] += 0.5
+            interactive[0] = False
+            s2 = reader.sample()
+            self.assertFalse(s2["interactive_requests_active"])
+            self.assertGreaterEqual(s2["session_input_idle_s"], 120.0)
+            self.assertTrue(policy.observe(s2, now[0]))
+            self.assertFalse(policy.yield_requested)
+            self.assertEqual(policy.reason, "foreground_clear")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -210,6 +210,19 @@ class LinuxExecutable:
     path: Path
     sha256: str
 
+    @classmethod
+    def from_path(cls, path: Path | str) -> LinuxExecutable:
+        """Resolve an existing executable path and pin its current SHA-256."""
+        raw = Path(path)
+        if not raw.is_absolute():
+            raise ValueError(f"Explicit absolute executable path required, got {path!r}")
+        resolved = raw.resolve(strict=True)
+        if not resolved.is_file():
+            raise ValueError(f"Executable does not resolve to a regular file: {raw}")
+        exe = cls(path=raw, sha256=_sha256_file(resolved))
+        exe.verify()
+        return exe
+
     def verify(self) -> Path:
         if not isinstance(self.path, Path):
             raise ValueError("Explicit Path required for LinuxExecutable")
