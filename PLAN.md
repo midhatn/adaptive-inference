@@ -1,6 +1,6 @@
 # Adaptive Inference roadmap
 
-**Updated: 8 December 2026. Status: living plan, with evidence-based completion gates.**
+**Updated: 11 December 2026. Status: living plan, with evidence-based completion gates.**
 
 This is a **research-first implementation plan**. The destination and acceptance
 standards guide the work; the proposed mechanisms and sequence remain revisable.
@@ -70,6 +70,16 @@ own acceptance gate. Existing successful tests will be reused; failed and
 interrupted runs will remain identified as such.
 
 ## Milestones and dependency order
+
+**Next architectural direction — 11 December 2026 (replacing Strata with generalized inference engines, starting with `ggml-org/llama.cpp`):**
+Following PR #44 (`b1c6abd74c0a`) and the engine-agnostic runtime/runner hardening in `feat/tool-pgid-loopback-and-suite-gates` (active managed tool-PGID exclusion, loopback `control_host` enforcement, operational `restore_disk_gib` separation, fail-closed T4/L4 suite pass gates, and `live_colab_e2e.py` handoff call-contract fixes), development going forward transitions away from Strata toward generalized inference engines starting with [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) (`Config.backend_kind="llamacpp"` is already a first-class engine profile in `src/adaptive_inference/adapters.py`).
+
+- **Locked model & quality baseline unchanged:** `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`, `general.architecture=qwen4exp`, split 2-shard GGUF with `per_layer_token_embd.weight` PLE and `GGML_TYPE_Q2_0 = 42`, plus `mmproj-Qwen3.8-Flash-Next-BF16.gguf`), `65,536` context, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning_budget_tokens=8192`, `experimental_speed_projection=False`. No switch to `Qwen4-35B-A3B` and no CoS.
+- **Hybrid GPU/CPU/RAM/SSD offloading parity in `llama.cpp`:** Upstream `ggml-org/llama.cpp` master natively supports `LLM_ARCH_QWEN4EXP` (`qwen4exp`), `per_layer_token_embd` (PLE), `GGML_TYPE_Q2_0`, `--mmap` / `--direct-io` SSD-to-RAM streaming, `--cpu-moe` / `--n-cpu-moe` / `--override-tensor` (`-ot`) hybrid MoE placement, GPU hot-expert caching (`--moe-cache-mib` / `--moe-cache-cpu-share`), `--fit` / `--fit-target` / `--fit-ctx`, quantized KV cache (`--cache-type-k q8_0 --cache-type-v q8_0`), CPU vision projector (`--mmproj ... --no-mmproj-offload`), and router lifecycle controls (`POST /models/load`, `POST /models/unload?wait=1`, `--sleep-idle-seconds`) alongside POSIX PGID full park/stop with distinct verified owner.
+- **Planned PR sequence:**
+  1. *PR #1 (`feat/tool-pgid-loopback-and-suite-gates`):* Engine-agnostic managed tool-PGID exclusion, loopback `control_host` enforcement, operational vs. fresh-install `restore_disk_gib`, fail-closed T4/L4 suite pass gates, `live_colab_e2e.py` handoff fixes, and this roadmap update.
+  2. *PR #2 (`feat/llamacpp-hybrid-adapter`):* Generalized `LlamaCppLinuxAdapter` replacing Strata as the active Linux/Colab backend in `ColabHost`, `ColabProfile`, `cli.py`, `setup_colab.py`, and `examples/colab/` runners, with hardware-partitioned live verification across local dual-V100, Colab Tesla T4 (low-RAM hybrid GPU/CPU/RAM/SSD), and Colab NVIDIA L4 (hybrid + `ComfyUI v0.47.4` Autonomous Media). All 77 baseline predecessor modules, the `0.4.0a1` release, and all historical Strata receipts remain untouched and separately labeled.
+  3. *PR #3 (`feat/lineage-py313-and-cold-mmap-ergonomics`):* Multi-Python 3.13+ AST lineage normalization in `tests/colab_linux_lineage.py` (keeping pinned `tests/ast_preservation.py` untouched) and cold-mmap PSI/non-streaming timeout ergonomics informed by live `llama.cpp` runs.
 
 **Current continuation — 8 December 2026 (`feat/colab-t4-l4-always-on`):**
 A standalone Linux/Colab always-on runtime (`src/adaptive_inference/colab/` and

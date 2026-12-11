@@ -641,6 +641,8 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
                 def __init__(self, gw_cfg, **kwargs):
                     captured["adapter"] = kwargs["adapter"]
                     captured["reader"] = kwargs["reader"]
+                    captured["restore_disk_gib"] = kwargs.get("restore_disk_gib")
+                    captured["host"] = self
                     kwargs["verify_local_posix"] = False
                     kwargs["boot_observer_fn"] = lambda: {
                         "source": LINUX_BOOT_SOURCE,
@@ -688,7 +690,14 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(adapter.spec.executable, str(fake_python))
             self.assertEqual(adapter.spec.cwd, control_dir)
             self.assertEqual(adapter.spec.strata_control_dir, control_dir)
-            self.assertEqual(reader._owned_pgids_fn, adapter.owned_pgids)
+            host = captured["host"]
+            self.assertEqual(captured["restore_disk_gib"], profile.operational_restore_disk_gib)
+            self.assertLess(captured["restore_disk_gib"], profile.hardware_envelope["min_disk_gib"])
+            self.assertEqual(reader._owned_pgids_fn(), adapter.owned_pgids())
+            host.controller.register_active_tool_pgid("tok-cli-1", 4242)
+            self.assertIn(4242, reader._owned_pgids_fn())
+            host.controller.unregister_active_tool_pgid("tok-cli-1", 4242)
+            self.assertNotIn(4242, reader._owned_pgids_fn())
 
     async def test_resolve_strata_executable_prefers_bundled_control_python_and_unparked_cold_start(self):
         with tempfile.TemporaryDirectory() as tmp:

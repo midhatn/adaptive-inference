@@ -69,6 +69,22 @@ from adaptive_inference.scheduler import AdmissionError
 from adaptive_inference.task_store import ReconciliationRequired, TaskStore
 
 _GIB = 1024 * 1024 * 1024
+_LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _validate_loopback_host(host: Any) -> str:
+    if not isinstance(host, str):
+        raise ValueError(
+            f"ColabHost control_host must be loopback (127.0.0.1, ::1, or localhost), got {host!r}"
+        )
+    normalized = host.strip().lower()
+    if normalized.startswith("[") and normalized.endswith("]"):
+        normalized = normalized[1:-1]
+    if normalized not in _LOOPBACK_HOSTS:
+        raise ValueError(
+            f"ColabHost control_host must be loopback (127.0.0.1, ::1, or localhost), got {host!r}"
+        )
+    return normalized
 
 
 class ColabHostError(RuntimeError):
@@ -203,6 +219,56 @@ class ColabCapacityController(HandoffController):
         self._disk_usage_fn = disk_usage_fn
         self.waiting_reason: str | None = None
         self.capacity_deficit: dict[str, Any] | None = None
+        self._tool_pgid_lock = threading.Lock()
+        self._active_tool_pgids: dict[str, set[int]] = {}
+
+    def register_active_tool_pgid(self, grant_token: str, pgid: int) -> None:
+        """Register an active managed tool child PGID for LinuxActivityReader exclusion."""
+        if not isinstance(grant_token, str) or not grant_token.strip():
+            raise ValueError("Non-empty grant_token required")
+        if type(pgid) is not int or pgid <= 0:
+            raise ValueError(f"Positive integer PGID required, got {pgid!r}")
+        with self._tool_pgid_lock:
+            self._active_tool_pgids.setdefault(grant_token, set()).add(pgid)
+
+    def unregister_active_tool_pgid(self, grant_token: str, pgid: int | None = None) -> None:
+        """Unregister one PGID or all PGIDs associated with `grant_token`."""
+        with self._tool_pgid_lock:
+            if pgid is None:
+                self._active_tool_pgids.pop(grant_token, None)
+                return
+            bucket = self._active_tool_pgids.get(grant_token)
+            if bucket is None:
+                return
+            bucket.discard(pgid)
+            if not bucket:
+                self._active_tool_pgids.pop(grant_token, None)
+
+    def clear_active_tool_pgids(self) -> None:
+        """Clear all registered active tool PGIDs (used on host shutdown)."""
+        with self._tool_pgid_lock:
+            self._active_tool_pgids.clear()
+
+    def active_tool_pgids(self) -> set[int]:
+        """Return a thread-safe snapshot of currently registered managed tool PGIDs."""
+        with self._tool_pgid_lock:
+            out: set[int] = set()
+            for pgids in self._active_tool_pgids.values():
+                out.update(pgids)
+            return out
+
+    def owned_pgids(self) -> set[int]:
+        """Return the union of Strata adapter-owned PGIDs and active managed tool PGIDs."""
+        owned: set[int] = set()
+        adapter_fn = getattr(self.adapter, "owned_pgids", None)
+        if callable(adapter_fn):
+            owned.update(int(p) for p in adapter_fn())
+        owned.update(self.active_tool_pgids())
+        return owned
+
+    def complete_tool(self, grant: Any, *, owned_processes_exited: bool) -> None:
+        super().complete_tool(grant, owned_processes_exited=owned_processes_exited)
+        self.unregister_active_tool_pgid(grant.token)
 
     def _read_disk_free_gib(self, sample: dict[str, Any]) -> float | None:
         if "available_disk_gib" in sample and number(sample["available_disk_gib"]):
@@ -332,6 +398,7 @@ class ColabCapacityController(HandoffController):
         base = super().status()
         base["waiting_reason"] = self.waiting_reason
         base["capacity_deficit"] = deepcopy(self.capacity_deficit)
+        base["active_tool_pgids"] = sorted(self.active_tool_pgids())
         return base
 
 
@@ -381,7 +448,7 @@ class ColabHost:
         self.reader = reader
         self.restore_requirements = restore_requirements or ToolRequirements(ram_gib=4.0, commit_gib=4.0, vram_mib=2048.0)
         self.restore_disk_gib = float(restore_disk_gib)
-        self.control_host = control_host
+        self.control_host = _validate_loopback_host(control_host)
         self.control_port = int(control_port)
         self.control_socket_path = Path(control_socket_path) if control_socket_path is not None else None
         self.owner_label = owner_label
@@ -1090,7 +1157,8 @@ class ColabHost:
                 )
                 await self._control_site.start()
                 ctrl_port = self._actual_site_port(self._control_site, self.control_port)
-                self.bound_control_url = f"http://{self.control_host}:{ctrl_port}"
+                host_part = f"[{self.control_host}]" if ":" in self.control_host else self.control_host
+                self.bound_control_url = f"http://{host_part}:{ctrl_port}"
 
             self._demand_task = asyncio.create_task(self._observe_demand(), name="colab-demand")
             self._drive_task = asyncio.create_task(self._drive_controller(), name="colab-controller")
@@ -1101,6 +1169,10 @@ class ColabHost:
             self.phase = "fault"
             await self.close(timeout_s=10.0)
             raise
+
+    def owned_pgids(self) -> set[int]:
+        """Return all PGIDs owned by Strata and active managed tools on this host."""
+        return self.controller.owned_pgids()
 
     @staticmethod
     def _actual_site_port(site: Any, fallback: int) -> int:
@@ -1173,6 +1245,7 @@ class ColabHost:
                 self._dir_lock.close()
                 self._dir_lock = None
 
+            self.controller.clear_active_tool_pgids()
             self.closed = True
             self.phase = "closed"
             self.close_result = {

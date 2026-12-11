@@ -21,7 +21,7 @@ from adaptive_inference.colab.colab_host import (
     ColabHost,
     UnrelatedPortOwnerError,
 )
-from adaptive_inference.colab.linux_activity import ColabContentionPolicy
+from adaptive_inference.colab.linux_activity import ColabContentionPolicy, LinuxActivityReader
 from adaptive_inference.colab.nvml_linux import (
     NVML_ERROR_NOT_FOUND,
     NVML_SUCCESS,
@@ -62,6 +62,8 @@ class _FakeNvmlLib:
     def __init__(self, *, total_mib: int = 15360, used_mib: int = 4000) -> None:
         self.total_bytes = total_mib * _MIB
         self.used_bytes = used_mib * _MIB
+        self.gpu_util = 5
+        self.compute_procs: list[tuple[int, int]] = []
 
     def nvmlInit_v2(self) -> int:
         return NVML_SUCCESS
@@ -92,12 +94,17 @@ class _FakeNvmlLib:
         return NVML_SUCCESS
 
     def nvmlDeviceGetUtilizationRates(self, handle, util_ptr) -> int:
-        util_ptr.contents.gpu = 5
+        util_ptr.contents.gpu = self.gpu_util
         util_ptr.contents.memory = 5
         return NVML_SUCCESS
 
     def nvmlDeviceGetComputeRunningProcesses_v3(self, handle, count_ptr, buf) -> int:
-        count_ptr.contents.value = 0
+        count_ptr.contents.value = len(self.compute_procs)
+        for idx, (pid, mem) in enumerate(self.compute_procs):
+            buf[idx].pid = pid
+            buf[idx].usedGpuMemory = mem
+            buf[idx].gpuInstanceId = 0xFFFFFFFF
+            buf[idx].computeInstanceId = 0xFFFFFFFF
         return NVML_SUCCESS
 
     def nvmlDeviceGetGraphicsRunningProcesses_v3(self, handle, count_ptr, buf) -> int:
@@ -651,6 +658,142 @@ class ColabHostLifecycleAndRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 await host.start(parked=True)
             # Crucially, reused PID 5555 was NEVER signalled!
             self.assertEqual(signals_sent, [])
+
+    def test_control_host_enforces_loopback_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adapter, _ops, _stats, _pgids, _signals, _port_free, _nvml, _mem, clock = _make_adapter_harness(root)
+            gw_cfg = Config(
+                host="127.0.0.1",
+                port=_free_tcp_port(),
+                backend_kind="strata",
+                backend_url="http://127.0.0.1:18098/v1",
+            )
+            for bad_host in ("0.0.0.0", "::", "192.0.2.10", "example.com", "", 123):
+                with self.subTest(bad_host=bad_host), self.assertRaisesRegex(ValueError, "loopback"):
+                    ColabHost(
+                        gw_cfg,
+                        local_dir=root / "local",
+                        adapter=adapter,
+                        control_host=bad_host,  # type: ignore[arg-type]
+                        verify_local_posix=False,
+                        clock=lambda: clock[0],
+                    )
+            for good_host, expected in (
+                ("127.0.0.1", "127.0.0.1"),
+                ("localhost", "localhost"),
+                ("::1", "::1"),
+                ("[::1]", "::1"),
+            ):
+                with self.subTest(good_host=good_host):
+                    host = ColabHost(
+                        gw_cfg,
+                        local_dir=root / "local",
+                        adapter=adapter,
+                        control_host=good_host,
+                        verify_local_posix=False,
+                        clock=lambda: clock[0],
+                    )
+                    self.assertEqual(host.control_host, expected)
+
+    async def test_active_tool_pgid_registry_excludes_managed_tool_but_keeps_external_contention(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            adapter, _ops, _stats, _pgids, _signals, _port_free, nvml_lib, _mem, clock = _make_adapter_harness(root)
+            from adaptive_inference.demand import DemandRegistry
+            from adaptive_inference.scheduler import Scheduler
+
+            controller = ColabCapacityController(
+                adapter,
+                ColabContentionPolicy(ignored_identities=[(100, 10)], recovery_s=0.0),
+                clock=lambda: clock[0],
+                demand=DemandRegistry([]),
+                restore_requirements=ToolRequirements(ram_gib=4.0, commit_gib=4.0, vram_mib=2048.0),
+            )
+            controller.bind_scheduler(
+                Scheduler(
+                    Config(
+                        host="127.0.0.1",
+                        port=_free_tcp_port(),
+                        backend_kind="strata",
+                        backend_url="http://127.0.0.1:18098/v1",
+                    ),
+                    controller,
+                )
+            )
+            with self.assertRaises(ValueError):
+                controller.register_active_tool_pgid("", 9001)
+            with self.assertRaises(ValueError):
+                controller.register_active_tool_pgid("tok-1", 0)
+            with self.assertRaises(ValueError):
+                controller.register_active_tool_pgid("tok-1", True)  # type: ignore[arg-type]
+
+            # Synthetic /proc + NVML proof: registered managed tool PGID 7777 is excluded
+            # (never self-interrupting its own ToolGrant), while unregistered external PGID 8888
+            # IS detected as external GPU contention and triggers grant interruption.
+            proc_root = root / "proc"
+            proc_root.mkdir()
+            (proc_root / "stat").write_text("cpu  100 0 100 1000 0 0 0 0 0 0\n", encoding="utf-8")
+            for pid, comm, pgid in ((100, "host", 100), (7777, "ffmpeg", 7777), (8888, "external", 8888)):
+                pdir = proc_root / str(pid)
+                pdir.mkdir()
+                (pdir / "stat").write_text(_stat_line(pid, comm=comm, pgid=pgid, starttime=5000 + pid), encoding="utf-8")
+                (pdir / "cmdline").write_bytes(comm.encode("utf-8") + b"\x00")
+
+            nvml_reader = LinuxNvmlReader(library=nvml_lib, clock=lambda: clock[0])
+            reader = LinuxActivityReader(
+                proc_root=proc_root,
+                nvml_reader=nvml_reader,
+                host_pid=100,
+                host_pgid=100,
+                owned_pgids_fn=controller.owned_pgids,
+                memory_reader_fn=lambda: {
+                    "available_ram_gib": 32.0,
+                    "available_commit_gib": 32.0,
+                    "total_ram_gib": 64.0,
+                    "ram_used_percent": 50.0,
+                },
+                clock=lambda: clock[0],
+            )
+
+            await controller.initialize(parked=True)
+            s0 = reader.sample()
+            controller.observe(s0)
+            await controller.refresh_demand()
+            acquire_task = asyncio.create_task(
+                controller.acquire_tool(ToolRequirements(ram_gib=2.0, commit_gib=2.0, vram_mib=1024.0), timeout_s=5.0)
+            )
+            await asyncio.sleep(0)
+            await controller.step()
+            grant = await asyncio.wait_for(acquire_task, timeout=2.0)
+
+            controller.register_active_tool_pgid(grant.token, 7777)
+            self.assertEqual(controller.active_tool_pgids(), {7777})
+            self.assertIn(7777, controller.owned_pgids())
+            self.assertEqual(controller.status()["active_tool_pgids"], [7777])
+
+            # Managed tool PGID 7777 active on GPU -> excluded, does NOT trigger interruption.
+            nvml_lib.compute_procs = [(7777, 2048 * _MIB)]
+            nvml_lib.gpu_util = 60
+            clock[0] += 0.5
+            s1 = reader.sample()
+            self.assertEqual(s1["gpu"]["external_compute_pids"], [])
+            controller.observe(s1)
+            await controller.step()
+            self.assertFalse(grant.interruption.is_set())
+
+            # Unregistered external GPU process PGID 8888 -> detected and interrupts grant.
+            nvml_lib.compute_procs = [(7777, 2048 * _MIB), (8888, 1024 * _MIB)]
+            clock[0] += 0.5
+            s2 = reader.sample()
+            self.assertEqual(s2["gpu"]["external_compute_pids"], [8888])
+            controller.observe(s2)
+            await controller.step()
+            self.assertTrue(grant.interruption.is_set())
+
+            controller.complete_tool(grant, owned_processes_exited=True)
+            self.assertEqual(controller.active_tool_pgids(), set())
+            self.assertEqual(controller.status()["active_tool_pgids"], [])
 
 
 if __name__ == "__main__":

@@ -45,6 +45,61 @@ except ImportError:
     from soak_runner import run_soak
 
 
+def evaluate_l4_suite_report(report: dict[str, Any], *, platform: str = sys.platform) -> tuple[bool, list[str]]:
+    """Fail-closed evaluation of all L4 suite gates (hardware envelope, media stages, soak)."""
+    failures: list[str] = []
+    stages = report.get("stages")
+    if not isinstance(stages, dict):
+        return False, ["missing_stages"]
+
+    dry_run = bool(report.get("dry_run", False))
+    preflight = stages.get("preflight")
+    if not isinstance(preflight, dict):
+        failures.append("preflight_missing")
+    else:
+        if preflight.get("nvml_error"):
+            failures.append(f"preflight_nvml_error:{preflight['nvml_error']}")
+        env = preflight.get("hardware_envelope")
+        if isinstance(env, dict):
+            if env.get("fits") is not True:
+                failures.append("preflight_hardware_envelope_failed")
+        elif not dry_run and platform.startswith("linux"):
+            failures.append("preflight_hardware_envelope_missing")
+
+    media = stages.get("autonomous_media")
+    if not isinstance(media, dict):
+        failures.append("autonomous_media_missing")
+    else:
+        if media.get("passed") is False:
+            failures.append("autonomous_media_failed")
+        step0 = media.get("step0")
+        if not isinstance(step0, dict) or step0.get("passed") is not True:
+            failures.append("autonomous_media_step0_failed")
+        if media.get("mode") == "full":
+            step2 = media.get("step2")
+            step3 = media.get("step3")
+            step4 = media.get("step4")
+            if not isinstance(step2, dict) or step2.get("feasible_on_observed_hardware") is not True:
+                failures.append("autonomous_media_step2_infeasible")
+            if not isinstance(step3, dict) or step3.get("feasible_on_observed_hardware") is not True:
+                failures.append("autonomous_media_step3_infeasible")
+            if not isinstance(step4, dict):
+                failures.append("autonomous_media_step4_missing")
+            else:
+                tech = step4.get("technical_validity")
+                if not isinstance(tech, dict) or tech.get("passed") is not True:
+                    failures.append("autonomous_media_step4_technical_failed")
+                audio = step4.get("audio_review")
+                if isinstance(audio, dict) and audio.get("semantic_audio_passed") is False:
+                    failures.append("autonomous_media_step4_audio_failed")
+
+    soak = stages.get("soak")
+    if not isinstance(soak, dict) or soak.get("passed") is not True:
+        failures.append("soak_failed")
+
+    return len(failures) == 0, failures
+
+
 async def run_l4_suite(args: argparse.Namespace) -> dict[str, Any]:
     started = time.monotonic()
     local_dir = args.local_dir.expanduser().resolve()
@@ -123,7 +178,9 @@ async def run_l4_suite(args: argparse.Namespace) -> dict[str, Any]:
     report["stages"]["autonomous_media"] = run_autonomous_media(media_args)
     report["stages"]["soak"] = await run_soak(cycles=3)
     report["elapsed_s"] = round(time.monotonic() - started, 4)
-    report["passed"] = True
+    passed, failures = evaluate_l4_suite_report(report)
+    report["passed"] = passed
+    report["failures"] = failures
     return report
 
 
@@ -151,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(rendered, encoding="utf-8")
         print(rendered, end="")
-        return 0
+        return 0 if report.get("passed") is True else 1
     except Exception as exc:
         print(f"run_l4_suite: {exc}", file=sys.stderr)
         return 2

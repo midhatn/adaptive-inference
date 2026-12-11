@@ -24,6 +24,8 @@ from examples.colab import (
     autonomous_media_runner,
     contention_workloads,
     live_colab_e2e,
+    run_l4_suite,
+    run_t4_suite,
     setup_colab,
 )
 from adaptive_inference.colab.profile import (
@@ -348,6 +350,120 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
             self.assertEqual(ok["verdict"], "pass")
             with self.assertRaisesRegex(ValueError, "missing.mp4"):
                 autonomous_media_runner.load_audio_review_receipt(rp, target_filename="missing.mp4")
+
+    def test_run_l4_suite_pass_gate_fails_closed_on_envelope_and_stage_failures(self) -> None:
+        healthy = {
+            "dry_run": False,
+            "stages": {
+                "preflight": {"hardware_envelope": {"fits": True}},
+                "autonomous_media": {
+                    "mode": "full",
+                    "step0": {"passed": True},
+                    "step2": {"feasible_on_observed_hardware": True},
+                    "step3": {"feasible_on_observed_hardware": True},
+                    "step4": {
+                        "technical_validity": {"passed": True},
+                        "audio_review": {"semantic_audio_passed": None},
+                    },
+                },
+                "soak": {"passed": True},
+            },
+        }
+        ok, failures = run_l4_suite.evaluate_l4_suite_report(healthy, platform="linux")
+        self.assertTrue(ok)
+        self.assertEqual(failures, [])
+
+        # Historical regression: hardware_envelope.fits=False MUST fail closed.
+        bad_env = json.loads(json.dumps(healthy))
+        bad_env["stages"]["preflight"]["hardware_envelope"]["fits"] = False
+        ok2, failures2 = run_l4_suite.evaluate_l4_suite_report(bad_env, platform="linux")
+        self.assertFalse(ok2)
+        self.assertIn("preflight_hardware_envelope_failed", failures2)
+
+        bad_nvml = json.loads(json.dumps(healthy))
+        del bad_nvml["stages"]["preflight"]["hardware_envelope"]
+        bad_nvml["stages"]["preflight"]["nvml_error"] = "no GPU"
+        ok3, failures3 = run_l4_suite.evaluate_l4_suite_report(bad_nvml, platform="linux")
+        self.assertFalse(ok3)
+        self.assertTrue(any(f.startswith("preflight_nvml_error:") for f in failures3))
+
+        bad_media = json.loads(json.dumps(healthy))
+        bad_media["stages"]["autonomous_media"]["step3"]["feasible_on_observed_hardware"] = False
+        bad_media["stages"]["autonomous_media"]["step4"]["audio_review"]["semantic_audio_passed"] = False
+        ok4, failures4 = run_l4_suite.evaluate_l4_suite_report(bad_media, platform="linux")
+        self.assertFalse(ok4)
+        self.assertIn("autonomous_media_step3_infeasible", failures4)
+        self.assertIn("autonomous_media_step4_audio_failed", failures4)
+
+        # CLI returns exit code 1 while still persisting the failed JSON report.
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "l4_fail.json"
+            failed_report = {**bad_env, "passed": False, "failures": failures2}
+            buf = io.StringIO()
+            with (
+                mock.patch.object(run_l4_suite, "run_l4_suite", return_value=failed_report),
+                mock.patch("sys.stdout", buf),
+            ):
+                rc = run_l4_suite.main(["--dry-run", "--output", str(out_path)])
+            self.assertEqual(rc, 1)
+            written = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertFalse(written["passed"])
+            self.assertIn("preflight_hardware_envelope_failed", written["failures"])
+
+    def test_run_t4_suite_pass_gate_fails_closed_and_exits_nonzero(self) -> None:
+        healthy = {
+            "dry_run": False,
+            "stages": {
+                "preflight": {"hardware_envelope": {"fits": True}},
+                "media_preflight_step0": {"passed": True},
+                "t4_media_refusal": {
+                    "fits": False,
+                    "waiting_reason": "insufficient_resources",
+                    "quant_downgrade_permitted": False,
+                },
+                "durability_restart": {
+                    "snapshot_generation": 1,
+                    "restored_generation": 1,
+                    "task_prompt_preserved": True,
+                    "budget_tightened": True,
+                },
+                "soak": {"passed": True},
+            },
+        }
+        ok, failures = run_t4_suite.evaluate_t4_suite_report(healthy, platform="linux")
+        self.assertTrue(ok)
+        self.assertEqual(failures, [])
+
+        bad = json.loads(json.dumps(healthy))
+        bad["stages"]["preflight"]["hardware_envelope"]["fits"] = False
+        bad["stages"]["t4_media_refusal"]["quant_downgrade_permitted"] = True
+        bad["stages"]["soak"]["passed"] = False
+        ok2, failures2 = run_t4_suite.evaluate_t4_suite_report(bad, platform="linux")
+        self.assertFalse(ok2)
+        self.assertIn("preflight_hardware_envelope_failed", failures2)
+        self.assertIn("t4_media_refusal_failed", failures2)
+        self.assertIn("soak_failed", failures2)
+
+        buf = io.StringIO()
+        with (
+            mock.patch.object(
+                run_t4_suite,
+                "run_t4_suite",
+                return_value={**bad, "passed": False, "failures": failures2},
+            ),
+            mock.patch("sys.stdout", buf),
+        ):
+            rc = run_t4_suite.main(["--dry-run"])
+        self.assertEqual(rc, 1)
+
+    def test_live_colab_e2e_dry_run_and_handoff_call_contracts(self) -> None:
+        src = (ROOT / "examples/colab/live_colab_e2e.py").read_text(encoding="utf-8")
+        self.assertNotIn('reason="autonomous_media_l4"', src)
+        self.assertNotIn("await host.controller.complete_tool(", src)
+        self.assertIn("host.controller.complete_tool(grant, owned_processes_exited=True)", src)
+        self.assertIn("host.controller.register_active_tool_pgid(grant.token, comfy_pgid)", src)
+        self.assertIn("prepare_linux_cpp_recipe(", src)
+        self.assertIn("prepare_linux_video_recipe(", src)
 
 
 if __name__ == "__main__":
