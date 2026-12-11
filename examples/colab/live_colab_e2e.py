@@ -31,6 +31,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -212,19 +213,24 @@ def build_minimax_h3_ref2va_workflow(
     """Build exact verified ComfyUI v0.47.4 MiniMax-H3 Ref2VA 20-step 141-frame workflow."""
     if not isinstance(ref_image_filename, str) or not ref_image_filename.strip():
         raise ValueError("ref_image_filename must be a non-empty string")
+    if not isinstance(cfg, (int, float)) or not math.isfinite(float(cfg)) or float(cfg) <= 0.0:
+        raise ValueError(f"cfg must be a finite positive number, got {cfg!r}")
     frames = MINIMAX_H3_VIDEO_SPEC["frames"]
     if align_minimax_frame_count(frames) != frames:
         raise ValueError(f"MiniMax-H3 frame count {frames} is not aligned to n % 17 == 5")
     formatted_prompt = format_h3_prompt(prompt_spec or build_default_h3_prompt_spec())
 
+    unet_is_gguf = unet_name.lower().endswith(".gguf")
+    clip_is_gguf = clip_name.lower().endswith(".gguf")
+    force_both_gguf = bool(use_gguf_loader and not unet_is_gguf and not clip_is_gguf)
     unet_node = (
         {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}}
-        if use_gguf_loader
+        if (unet_is_gguf or force_both_gguf)
         else {"class_type": "UNETLoader", "inputs": {"unet_name": unet_name, "weight_dtype": "default"}}
     )
     clip_node = (
         {"class_type": "CLIPLoaderGGUF", "inputs": {"clip_name": clip_name, "type": "minimax"}}
-        if use_gguf_loader
+        if (clip_is_gguf or force_both_gguf)
         else {"class_type": "CLIPLoader", "inputs": {"clip_name": clip_name, "type": "minimax"}}
     )
     return {
@@ -406,6 +412,57 @@ def build_vision_review_payload(
     return payload
 
 
+def _apply_video_prompt_extra(prompt_spec: Mapping[str, Any], extra: str | None) -> dict[str, Any]:
+    spec = dict(prompt_spec)
+    if extra and str(extra).strip():
+        spec["detailed_description"] = (
+            str(spec.get("detailed_description", "")).rstrip() + " " + str(extra).strip()
+        ).strip()
+    return spec
+
+
+def _load_audio_review_module() -> Any:
+    try:
+        from examples.colab import audio_review as _audio_review
+
+        return _audio_review
+    except ImportError:
+        colab_dir = str(Path(__file__).resolve().parent)
+        if colab_dir not in sys.path:
+            sys.path.insert(0, colab_dir)
+        import audio_review as _audio_review  # type: ignore[import-not-found]
+
+        return _audio_review
+
+
+def _build_audio_preflight_from_eval(
+    audio_eval: Mapping[str, Any],
+    *,
+    technical_checks_passed: bool,
+) -> dict[str, Any]:
+    clips = audio_eval.get("clips")
+    if isinstance(clips, list) and clips and isinstance(clips[0], Mapping):
+        existing = clips[0].get("audio_review_preflight")
+        if isinstance(existing, Mapping):
+            return dict(existing)
+    cal_passed = bool((audio_eval.get("negative_control_calibration") or {}).get("passed"))
+    if not cal_passed:
+        return evaluate_audio_review_preflight(
+            method="calibrated_audio_classifier",
+            available=False,
+            executed=False,
+            technical_checks_passed=technical_checks_passed,
+            listening_verdict=None,
+        )
+    return evaluate_audio_review_preflight(
+        method="calibrated_audio_classifier",
+        available=True,
+        executed=True,
+        technical_checks_passed=technical_checks_passed,
+        listening_verdict="pass" if audio_eval.get("all_clips_passed") else "fail",
+    )
+
+
 def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
     """Emit a validated hardware-partitioned live execution plan without needing a GPU."""
     backend_kind = getattr(args, "backend", DEFAULT_BACKEND_KIND)
@@ -469,11 +526,39 @@ def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
     else:
         plan["partition_role"] = "heavy_autonomous_media_test_20step_141f"
         plan["turbo_workflow"] = build_turbo_q8_workflow(seed=args.image_seed)
+        h3_unet_name = getattr(args, "h3_unet", None) or DEFAULT_H3_UNET_SAFETENSORS
+        h3_clip_name = getattr(args, "h3_clip", None) or DEFAULT_H3_CLIP_SAFETENSORS
+        h3_cfg = float(getattr(args, "h3_cfg", 5.0))
+        if args.use_gguf_loader and not (
+            h3_unet_name.lower().endswith(".gguf") or h3_clip_name.lower().endswith(".gguf")
+        ):
+            raise ValueError(
+                "--use-gguf-loader requires --h3-unet and/or --h3-clip ending in .gguf "
+                f"(got {h3_unet_name!r}, {h3_clip_name!r})"
+            )
+        use_gguf = bool(
+            args.use_gguf_loader
+            or h3_unet_name.lower().endswith(".gguf")
+            or h3_clip_name.lower().endswith(".gguf")
+        )
+        h3_spec = _apply_video_prompt_extra(h3_spec, getattr(args, "video_prompt_extra", None))
+        plan["h3_quant_evaluation"] = {
+            "mode": "explicit_gguf_ram_relief_eval" if use_gguf else "locked_int8_baseline",
+            "use_gguf_loader": use_gguf,
+            "unet_name": h3_unet_name,
+            "clip_name": h3_clip_name,
+            "cfg": h3_cfg,
+            "video_prompt_extra": getattr(args, "video_prompt_extra", None),
+        }
+        plan["run_audio_classifier"] = bool(getattr(args, "run_audio_classifier", False))
         plan["minimax_h3_workflow"] = build_minimax_h3_ref2va_workflow(
             ref_image_filename="turbo_q8_ref.png",
             prompt_spec=h3_spec,
             seed=args.video_seed,
-            use_gguf_loader=args.use_gguf_loader,
+            cfg=h3_cfg,
+            unet_name=h3_unet_name,
+            clip_name=h3_clip_name,
+            use_gguf_loader=bool(args.use_gguf_loader),
         )
         plan["h3_prompt_spec"] = h3_spec
         plan["sampled_frame_indices"] = compute_sampled_frame_indices(
@@ -937,10 +1022,40 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         ref_dst = comfy_root / "input" / img_name
         shutil.copy2(img_src, ref_dst)
 
+        h3_prompt_spec = _apply_video_prompt_extra(
+            build_default_h3_prompt_spec(), getattr(args, "video_prompt_extra", None)
+        )
+        h3_unet_name = getattr(args, "h3_unet", None) or DEFAULT_H3_UNET_SAFETENSORS
+        h3_clip_name = getattr(args, "h3_clip", None) or DEFAULT_H3_CLIP_SAFETENSORS
+        h3_cfg = float(getattr(args, "h3_cfg", 5.0))
+        if args.use_gguf_loader and not (
+            h3_unet_name.lower().endswith(".gguf") or h3_clip_name.lower().endswith(".gguf")
+        ):
+            raise ValueError(
+                "--use-gguf-loader requires --h3-unet and/or --h3-clip ending in .gguf "
+                f"(got {h3_unet_name!r}, {h3_clip_name!r})"
+            )
+        use_gguf = bool(
+            args.use_gguf_loader
+            or h3_unet_name.lower().endswith(".gguf")
+            or h3_clip_name.lower().endswith(".gguf")
+        )
+        result["h3_quant_evaluation"] = {
+            "mode": "explicit_gguf_ram_relief_eval" if use_gguf else "locked_int8_baseline",
+            "use_gguf_loader": use_gguf,
+            "unet_name": h3_unet_name,
+            "clip_name": h3_clip_name,
+            "cfg": h3_cfg,
+            "video_prompt_extra": getattr(args, "video_prompt_extra", None),
+        }
         h3_wf = build_minimax_h3_ref2va_workflow(
             ref_image_filename=img_name,
+            prompt_spec=h3_prompt_spec,
             seed=args.video_seed,
-            use_gguf_loader=args.use_gguf_loader,
+            cfg=h3_cfg,
+            unet_name=h3_unet_name,
+            clip_name=h3_clip_name,
+            use_gguf_loader=bool(args.use_gguf_loader),
         )
         h3_pid = _comfy_post_prompt(comfy_url, h3_wf)
         h3_res = _comfy_wait_prompt(comfy_url, h3_pid, nvml=nvml, timeout_s=5400.0)
@@ -992,14 +1107,31 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
                 }
 
         mp4_check = validate_media_output(vid_path)
+        audio_eval = None
+        if getattr(args, "run_audio_classifier", False):
+            _audio_review = _load_audio_review_module()
+            audio_eval = _audio_review.evaluate_media_audio_files(
+                [vid_path],
+                technical_checks_passed=bool(mp4_check["passed"]),
+            )
+            audio_preflight = _build_audio_preflight_from_eval(
+                audio_eval,
+                technical_checks_passed=bool(mp4_check["passed"]),
+            )
+        else:
+            audio_preflight = evaluate_audio_review_preflight(
+                method=None,
+                available=False,
+                executed=False,
+                technical_checks_passed=bool(mp4_check["passed"]),
+            )
         result["step4_verification"] = {
             "reference_image_sha256": _sha256_file(img_src),
             "video_sha256": _sha256_file(vid_path),
             "sampled_frames": frames_info,
             "mp4_validation": mp4_check,
-            "audio_review_preflight": evaluate_audio_review_preflight(
-                method=None, available=False, executed=False, technical_checks_passed=bool(mp4_check["passed"])
-            ),
+            "audio_review_preflight": audio_preflight,
+            "audio_classifier_evaluation": audio_eval,
         }
         result["phase8_clean_close"] = await host.close()
         return result
@@ -1053,6 +1185,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--image-seed", type=int, default=777)
     parser.add_argument("--video-seed", type=int, default=303)
     parser.add_argument("--use-gguf-loader", action="store_true")
+    parser.add_argument("--h3-unet", default=DEFAULT_H3_UNET_SAFETENSORS)
+    parser.add_argument("--h3-clip", default=DEFAULT_H3_CLIP_SAFETENSORS)
+    parser.add_argument("--h3-cfg", type=float, default=5.0)
+    parser.add_argument("--video-prompt-extra", default=None)
+    parser.add_argument("--run-audio-classifier", action="store_true")
     parser.add_argument("--revalidated-ram-floor-gib", type=float, default=48.0)
     parser.add_argument("--dry-run-plan", action="store_true")
     parser.add_argument("--output", type=Path)

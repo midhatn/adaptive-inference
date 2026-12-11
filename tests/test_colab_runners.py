@@ -564,5 +564,70 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
             self.assertNotIn("SECRET_TOKEN", nv_env)
 
 
+    def test_live_colab_e2e_gguf_and_audio_classifier_flags(self) -> None:
+        parser = live_colab_e2e.build_parser()
+        # 1. Default INT8 baseline unchanged
+        default_plan = live_colab_e2e.build_dry_run_plan(parser.parse_args(["--tier", "l4", "--dry-run-plan"]))
+        self.assertEqual(default_plan["h3_quant_evaluation"]["mode"], "locked_int8_baseline")
+        self.assertEqual(default_plan["minimax_h3_workflow"]["1"]["class_type"], "UNETLoader")
+        self.assertEqual(default_plan["minimax_h3_workflow"]["2"]["class_type"], "CLIPLoader")
+        self.assertFalse(default_plan["run_audio_classifier"])
+
+        # 2. Full GGUF + prompt extra actually serialized into MiniMaxH3ReferenceToVideo prompt
+        extra = "Maintain crisp wheel motion blur and consistent helmet/wing geometry."
+        args = parser.parse_args(
+            [
+                "--tier",
+                "l4",
+                "--dry-run-plan",
+                "--h3-unet",
+                "minimax_h3_ref2va_pruned-Q8_0.gguf",
+                "--h3-clip",
+                "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+                "--h3-cfg",
+                "5.5",
+                "--video-prompt-extra",
+                extra,
+                "--run-audio-classifier",
+            ]
+        )
+        plan = live_colab_e2e.build_dry_run_plan(args)
+        wf = plan["minimax_h3_workflow"]
+        self.assertEqual(plan["h3_quant_evaluation"]["mode"], "explicit_gguf_ram_relief_eval")
+        self.assertEqual(wf["1"]["class_type"], "UnetLoaderGGUF")
+        self.assertEqual(wf["1"]["inputs"]["unet_name"], "minimax_h3_ref2va_pruned-Q8_0.gguf")
+        self.assertEqual(wf["2"]["class_type"], "CLIPLoaderGGUF")
+        self.assertEqual(wf["2"]["inputs"]["clip_name"], "qwen3vl_32b_minimax_h3-Q4_K_M.gguf")
+        self.assertEqual(wf["9"]["inputs"]["cfg"], 5.5)
+        self.assertIn(extra, wf["7"]["inputs"]["prompt"])
+        self.assertTrue(plan["run_audio_classifier"])
+
+        # 3. Mixed safetensors UNet + GGUF CLIP selects loaders independently; --use-gguf-loader with safetensors fails closed
+        mixed_plan = live_colab_e2e.build_dry_run_plan(
+            parser.parse_args(["--tier", "l4", "--dry-run-plan", "--h3-clip", "qwen3vl_32b_minimax_h3-Q4_K_M.gguf"])
+        )
+        self.assertEqual(mixed_plan["minimax_h3_workflow"]["1"]["class_type"], "UNETLoader")
+        self.assertEqual(mixed_plan["minimax_h3_workflow"]["2"]["class_type"], "CLIPLoaderGGUF")
+        with self.assertRaises(ValueError):
+            live_colab_e2e.build_dry_run_plan(
+                parser.parse_args(["--tier", "l4", "--dry-run-plan", "--use-gguf-loader"])
+            )
+        with self.assertRaises(ValueError):
+            live_colab_e2e.build_dry_run_plan(
+                parser.parse_args(["--tier", "l4", "--dry-run-plan", "--h3-cfg", "0"])
+            )
+
+        # 4. Package-safe audio_review import + calibration-failure fail-closed preflight
+        mod = live_colab_e2e._load_audio_review_module()
+        self.assertTrue(callable(mod.evaluate_media_audio_files))
+        failed_cal_preflight = live_colab_e2e._build_audio_preflight_from_eval(
+            {"negative_control_calibration": {"passed": False}, "all_clips_passed": False, "clips": []},
+            technical_checks_passed=True,
+        )
+        self.assertEqual(failed_cal_preflight["semantic_audio_acceptance"], "incomplete")
+        self.assertIsNone(failed_cal_preflight["semantic_audio_passed"])
+        self.assertFalse(failed_cal_preflight["available"])
+
+
 if __name__ == "__main__":
     unittest.main()
