@@ -453,3 +453,64 @@ Observed engine and environment findings on live Colab hardware:
   `messages.read_conversation` / `messages.append`, and
   `coordination.try_acquire_turn_lease` / `release_turn_lease`). See the
   [Colab evidence ledger](evidence.md#google-colab-t4-and-l4-verification--8-december-2026).
+
+## `ggml-org/llama.cpp` (`b13171`) hybrid engine & Colab L4 RAM-relief findings (11 December 2026)
+
+Following user direction to move the active Linux/Colab reference engine away
+from Strata toward generalized inference backends, we researched and qualified
+[`ggml-org/llama.cpp` `b13171`](https://github.com/ggml-org/llama.cpp/releases/tag/b13171)
+(`88405c1afe4557e6e90e078650d94d61a3a568aa`, MIT, Ubuntu CUDA 12.8 prebuilt,
+externally acquired and never bundled) across a dual 16 GB CUDA Linux workstation,
+Google Colab Tesla T4, and Google Colab NVIDIA L4:
+
+- **Router Mode lifecycle & fail-closed Tier-1 boundary:** `LlamaCppLinuxAdapter`
+  drives `llama-server` Router Mode (`--models-preset`, `POST /models/load`,
+  `POST /models/unload?wait=1`, `GET /models`, `GET /health`) inside a `PosixJob`
+  with descendant PGID tracking and `port_free` confirmation. Because upstream
+  `llama.cpp` has no live elastic VRAM shrink API equivalent to Strata's
+  `POST /v1/vram`, `shrink_vram()` / `restore_vram()` fail closed with
+  `LlamaCppUnsupportedOperationError` and rely on verified Tier-2 Router unload +
+  PGID teardown.
+- **Cold-mmap restore PSI ergonomics & auto direct-IO (`PRs #49–#50, #53`):**
+  On hosts where the locked 84 GiB `IQ3_S` model exceeds 80% of container RAM
+  (both 12.67 GiB Colab T4 and 52.96 GiB Colab L4), buffered `mmap` floods cgroup
+  v2 page cache and spikes `/proc/pressure/memory` (`some avg10` and `full avg10`).
+  Automatically selecting `-lm mmap -lzm on` with `LLAMA_MOE_CACHE_DIRECT_IO=1`
+  (`examples/colab/setup_colab.py`, `LlamaCppLaunchSpec.direct_io_moe_cache`) and
+  gating `ColabContentionPolicy` on `memory full avg10` (system-wide thrashing)
+  while `adapter_restoring_active()` is true with abundant `MemAvailable` and zero
+  external contenders resolved Colab L4 Phase 6 restore in one shot (`172.26 s`,
+  zero PSI aborts). Wiring `restoring_active_fn` explicitly in
+  `examples/colab/live_colab_e2e.py` (PR #53) eliminated the residual `psi_memory_pressure`
+  trigger on live Colab L4 runs.
+- **MiniMax-H3 GGUF RAM-relief compatibility (`2026-12-11`):** Evaluating
+  [`molbal/ComfyUI-GGUF`](https://github.com/molbal/ComfyUI-GGUF) at current
+  commit `81f36548bbe866dbf30053ff8fac6f8a49ccaa2c` (`Apache-2.0`, superseding
+  historical `35da9968d8ee`) on live Colab L4 established two concrete facts:
+  1. [`unsloth/MiniMax-H3-GGUF`](https://huggingface.co/unsloth/MiniMax-H3-GGUF)
+     (`babc040eff00`, `minimax-h3-community-license-agreement`) text encoder
+     `qwen3vl_32b_minimax_h3-Q4_K_M.gguf` (`16.97 GiB`) is rejected at runtime
+     by `molbal/ComfyUI-GGUF` `loader.py:178` (`ValueError: This gguf file is
+     incompatible with llama.cpp!`) because its `general.architecture` metadata
+     is missing/`pig`/`cow`.
+  2. Pairing the **official bit-identical `Comfy-Org/MiniMax-H3`
+     `minimax_h3_ref2va_pruned_int8_convrot.safetensors` UNet** (`UNETLoader`)
+     with [`nif0/Qwen3-VL-32B-Instruct-MiniMax-H3-GGUF`](https://huggingface.co/nif0/Qwen3-VL-32B-Instruct-MiniMax-H3-GGUF)
+     (`e3f56c201c0f`, `Apache-2.0`: `Qwen3-VL-32B-Instruct-MiniMax-H3-L0-49-Q4_K_M.gguf`
+     `13.91 GiB` + sibling `L0-49-mmproj-BF16.gguf` `1.12 GiB` loaded via
+     `CLIPLoaderGGUF`) succeeded twice reproducibly on Colab L4 (`1,133.24 s` and
+     `1,116.97 s` for 20-step 141-frame Ref2VA, matching the `1,113.71 s` full
+     INT8 baseline) while increasing minimum available host RAM from
+     **`1.169 GiB` to `22.342–22.344 GiB` (`+21.17 GiB` headroom, `19.1×` more
+     free RAM)** without altering the diffusion UNet weights. Both runs hit a
+     `540 s` timeout during Phase 6 `IQ3_S` restore (retained honestly in
+     `docs/evidence.md`; likely linked to scanning 4 cached GGUF repos in
+     `~/.cache/huggingface/hub` and GCE persistent-disk I/O burst exhaustion).
+- **Hermes Agent `v0.23.6` & `v1.0.2` SQLite WAL verification (`2026-12-11`):**
+  Audited [`NousResearch/hermes-agent` `v1.0.2`](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.2)
+  (`750c82d8c6ea`, MIT) and `Comfy-Org/ComfyUI v0.48.0` (GPL-3.0). Verified live
+  on the dual 16 GB CUDA Linux workstation that `HermesSessionAdapter.open()`
+  (SQLite WAL persistence, `acquire_turn_lease` fencing, `append_tool_message`,
+  read-only history) passes on both pinned `v0.23.6` (`a6d60eda`) and `v1.0.2`
+  (`750c82d8`), and completed full `ColabHost` restart + zero-duplicate-effect
+  `reconcile_colab_operation()` on installed `v0.23.6`.

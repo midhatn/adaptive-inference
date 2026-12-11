@@ -137,13 +137,21 @@ REFERENCES.bib; no NVIDIA SDK source or binaries are copied.
 The standalone Linux/Colab runtime (src/adaptive_inference/colab/ and
 examples/colab/) is original Apache-2.0 project code that interoperates over
 local HTTP and subprocess boundaries with externally installed engines and model
-weights: Strata v0.2.28 and v0.2.29 (MIT), Hermes Agent v0.23.6 (MIT), ComfyUI
-v0.47.0 and v0.47.4 (GPL-3.0), ComfyUI-GGUF commit 6ea2651 (Apache-2.0),
+weights: ggml-org/llama.cpp b13171 (commit 88405c1af, MIT; active default
+Linux/Colab engine), Strata v0.2.28 and v0.2.29 (MIT; legacy/historical engine),
+Hermes Agent v0.23.6 (commit a6d60eda, MIT) and v1.0.2 (commit 750c82d8, MIT),
+ComfyUI v0.47.0 and v0.47.4 (GPL-3.0; v0.48.0 freshness-audited),
+city96/ComfyUI-GGUF commit 6ea2651 (Apache-2.0), optional fork
+molbal/ComfyUI-GGUF commit 81f36548bbe8 (Apache-2.0),
 ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF (Apache-2.0 base model terms),
 unsloth/Qwen-Image-2.1-Turbo-GGUF and Comfy-Org/Qwen-Image-2.1 (Apache-2.0),
-and Comfy-Org/MiniMax-H3 (upstream MiniMax model license terms), as well as the
-optional MIT/ast-finetuned-audioset-10-10-0.4593 audio classifier (BSD-3-Clause,
-revision f826b80d28226b62986cc218e5cec390b1096902) used by examples/colab/audio_review.py.
+Comfy-Org/MiniMax-H3 and optional evaluation weights unsloth/MiniMax-H3-GGUF
+(revision babc040eff00) and molbal/MiniMax-H3-GGUF (revision b45874371c61)
+(upstream minimax-h3-community-license-agreement), optional evaluation text
+encoder nif0/Qwen3-VL-32B-Instruct-MiniMax-H3-GGUF (revision e3f56c201c0f,
+Apache-2.0), as well as the optional MIT/ast-finetuned-audioset-10-10-0.4593
+audio classifier (BSD-3-Clause, revision f826b80d28226b62986cc218e5cec390b1096902)
+used by examples/colab/audio_review.py.
 None of those external engines, custom nodes, classifiers, or model weights are
 bundled, linked as source, or redistributed in this repository or its Python wheel;
 operators acquire them separately under their respective licenses as recorded in

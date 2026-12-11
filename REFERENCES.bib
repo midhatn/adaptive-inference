@@ -1269,3 +1269,59 @@
   url = {https://huggingface.co/laion/clap-htsat-unfused},
   note = {Apache-2.0 checkpoint revision 8fa0f1c6d0433df6e97c127f64b2a1d6c0dcda8a evaluated as alternative open-vocabulary audio-text scorer; MIT AST AudioSet selected first for calibrated multi-label sigmoid probabilities without forced softmax over closed distractors. Accessed 2026-12-08}
 }
+
+@misc{llamacppB13171,
+  author = {{ggml-org llama.cpp contributors}},
+  title = {{llama.cpp Release b13171 (Router Mode and Hybrid GPU/CPU/RAM/SSD MoE Offloading)}},
+  year = {2026},
+  url = {https://github.com/ggml-org/llama.cpp/releases/tag/b13171},
+  note = {MIT license; commit 88405c1afe4557e6e90e078650d94d61a3a568aa (published 2026-12-11T06:49:18Z). Externally acquired Ubuntu CUDA 12.8 prebuilt binary (not bundled); invoked over loopback HTTP Router Mode (POST /models/load, POST /models/unload?wait=1, PR \#34351) with hybrid flags (\texttt{-lm mmap -lzm on -ngl all -cmoe --moe-cache-mib --cache-ram 0 --fit off --no-mmproj-offload}) and LLAMA\_MOE\_CACHE\_DIRECT\_IO=1. Accessed 2026-12-11}
+}
+
+@misc{molbalComfyuiGguf,
+  author = {{molbal and ComfyUI-GGUF contributors}},
+  title = {{molbal/ComfyUI-GGUF: MiniMax-H3 and Dynamic VRAM GGUF Loader Fork}},
+  year = {2026},
+  url = {https://github.com/molbal/ComfyUI-GGUF},
+  note = {Apache-2.0 license; evaluated commit 81f36548bbe866dbf30053ff8fac6f8a49ccaa2c (2026-12-09T21:15:32Z; supersedes historical 2026-11-26 commit 35da9968d8ee). Supports MiniMax-H3 Q8\_CR/Q8\_0 UNet and qwen3vl + mmproj text encoders via CLIPLoaderGGUF; rejects GGUF files lacking llama.cpp text architecture metadata (loader.py:178). Optional external ComfyUI custom node, not bundled. Accessed 2026-12-11}
+}
+
+@misc{nif0Qwen3Vl32bMinimaxH3Gguf,
+  author = {{nif0}},
+  title = {{Qwen3-VL-32B-Instruct-MiniMax-H3-GGUF (Pruned L0-49 Text Encoder + mmproj)}},
+  year = {2026},
+  url = {https://huggingface.co/nif0/Qwen3-VL-32B-Instruct-MiniMax-H3-GGUF},
+  note = {Apache-2.0 license; revision e3f56c201c0fba57c2f6b635479ba749ae92c7b1 (lastModified 2026-08-08T21:48:19Z). Provides Qwen3-VL-32B-Instruct-MiniMax-H3-L0-49-Q4\_K\_M.gguf (13.91 GiB) and Qwen3-VL-32B-Instruct-MiniMax-H3-L0-49-mmproj-BF16.gguf (1.12 GiB) for CLIPLoaderGGUF Ref2VA RAM-relief evaluation on Colab L4; externally acquired, not bundled. Accessed 2026-12-11}
+}
+
+@misc{unslothMiniMaxH3Gguf,
+  author = {{Unsloth}},
+  title = {{MiniMax-H3-GGUF}},
+  year = {2026},
+  url = {https://huggingface.co/unsloth/MiniMax-H3-GGUF},
+  note = {Upstream minimax-h3-community-license-agreement; revision babc040eff0084465460ead58fdb8ec44296f8dd (lastModified 2026-10-16T12:52:16Z). Empirical Colab L4 evaluation (2026-12-11) confirmed qwen3vl\_32b\_minimax\_h3-Q4\_K\_M.gguf is rejected by molbal/ComfyUI-GGUF loader.py:178 as incompatible with llama.cpp text-model metadata. Externally acquired for evaluation only, not bundled. Accessed 2026-12-11}
+}
+
+@misc{molbalMiniMaxH3Gguf,
+  author = {{molbal}},
+  title = {{MiniMax-H3-GGUF (Q8\_CR and Q8\_0 Ref2VA Quantizations)}},
+  year = {2026},
+  url = {https://huggingface.co/molbal/MiniMax-H3-GGUF},
+  note = {Upstream minimax-h3-community-license-agreement; revision b45874371c61c49bf04096602f5527aac71b360b (lastModified 2026-08-12T20:47:00Z). Logged during 2026-12-11 research audit; official Comfy-Org/MiniMax-H3 int8\_convrot safetensors UNet retained for diffusion parity. Not bundled. Accessed 2026-12-11}
+}
+
+@misc{hermesAgentV102,
+  author = {{Nous Research}},
+  title = {{Hermes Agent Release v1.0.2}},
+  year = {2026},
+  url = {https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.2},
+  note = {MIT license; commit 750c82d8c6ea29fe0d431cd71d4baef86692eb64 (published 2026-12-11T08:05:57Z). Audited 2026-12-11 and verified compatible with HermesSessionAdapter SQLite WAL persistence, turn-lease fencing, and read-only history alongside pinned v0.23.6 (a6d60eda2aa6d0bf59189a79647ca8e35600a141). Externally installed, not bundled. Accessed 2026-12-11}
+}
+
+@misc{comfyuiV0480,
+  author = {{Comfy-Org}},
+  title = {{ComfyUI Release v0.48.0}},
+  year = {2026},
+  url = {https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.48.0},
+  note = {GPL-3.0 license; published 2026-12-09T20:37:32Z. Logged during 2026-12-11 Software Freshness Audit; active qualified MiniMax-H3 media baseline remains pinned at v0.47.4 (d7ccaa84794dd08136aaa27cb9ca005f64444fa9). Not bundled. Accessed 2026-12-11}
+}

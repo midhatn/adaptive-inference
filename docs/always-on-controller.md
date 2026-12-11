@@ -32,7 +32,7 @@ agent startup, arbitrary tools and operating-system reboot qualification remain.
 
 ## Example experience
 
-1. Start Hermes with a model served by Strata and give it a task. Adaptive Inference begins background work using the available capacity.
+1. Start Hermes with a model served by a supported inference engine (such as `ggml-org/llama.cpp` on Linux/Colab or the historical `Strata` reference on Windows) and give it a task. Adaptive Inference begins background work using the available capacity.
 2. Start a game. The controller detects contention and reduces or pauses participating AI work. If necessary and supported, it parks or unloads the model while keeping the agent's task.
 3. Return capacity to the agent. It resumes after fresh observations show sustained headroom.
 4. The agent reaches a video-production step. It requests the needed resources, inference releases supported allocations, and the tool starts only after the cooperating owner confirms the transition and capacity is observed.
@@ -44,14 +44,14 @@ This sequence is a target scenario, not a report of a completed end-to-end test.
 
 | Capability | Present position | Required next proof |
 | --- | --- | --- |
-| Shared user/agent scheduling | Portable HTTP queue and timing feedback; one checked Hermes file task across foreground interruption and a worker restart | Persistent demand, explicit user intent and practical pause/resume/cancel controls |
-| Observe pressure and recover conservatively | Real Windows foreground identity/CPU/input-age observations; two accepted bounded animation phases | Relevant renderer/helper and GPU contention signals; separate browser, game and video-playback qualification |
-| Release inference resources | Accepted exact-owner release, fresh capacity and unchanged-quality restoration in one Windows IQ3_S workflow | Demand-driven cold startup, failure recovery and long-running integration |
-| Coordinate protected tools | One accepted 90-frame NVENC handoff with independently decoded output and owned-process cleanup | Agent-selected compiler and model tools, with their own effect reconciliation and interruption tests |
-| Preserve and resume the agent task | Durable SQLite checkpoints and one installed-Hermes worker restart retaining the accepted report and native history | Persistent host/application restart, sleep/wake, computer reboot and additional tool effect contracts |
-| Support multiple engines and agents | Eight engine API profiles and ten client recipes | Native/resource and task-continuation adapters with their own acceptance evidence; API compatibility alone is insufficient |
+| Shared user/agent scheduling | Portable HTTP queue and timing feedback; checked Windows Hermes file task; headless Linux/Colab `ColabHost` with durable demand, `/v1` vs `/background/v1` strict priority, and authenticated loopback `/control/{status,new_task,pause,resume,cancel}` (`401` unauth, `200/201` Bearer) | Everyday Windows desktop UI/control operation and multi-hour interactive coexistence |
+| Observe pressure and recover conservatively | Real Windows foreground identity/CPU/input-age observations (two bounded animation phases); Linux/Colab `LinuxActivityReader` (NVML + `/proc` + cgroup v2 PSI) verified with a 3-way A/B/C `libcuda.so.1` 512 MiB GPU + CPU 30 FPS benchmark (`1.09 s` park restoring `p95` from `24.48 ms` uncontrolled to `18.68 ms`, matching `18.88 ms` clean baseline) and stale-telemetry fail-closed (`activity_unavailable`) | Separate Windows browser, game, and video-playback qualification |
+| Release inference resources | Exact-owner release and unchanged-quality restoration verified on Windows (`Strata` `controlled-11`) and across dual 16 GB CUDA Linux, Colab T4, and Colab L4 on default `ggml-org/llama.cpp b13171` (`88405c1af`, Tier-2 Router unload + PGID cleanup, fail-closed Tier-1 shrink, 3-cycle `SIGKILL` crash soak) | Native Windows `llama.cpp` adapter and multi-hour/full-day soak |
+| Coordinate protected tools | Accepted Windows 90-frame NVENC handoff; live Linux/Colab `cpp17-stdout.v1` (including mid-tool foreground PGID interruption `[574398]` with durable feedback), `nvenc-testclip.v1` (T4), and `ComfyUI v0.47.4` `Turbo Q8_0` + 20-step 141f `MiniMax-H3` Ref2VA (L4, full INT8 & `+21.17 GiB` mixed GGUF CLIP RAM-relief) | Passing visual quality without frame-140 warping, independent human audio listening (`replaces_human_listening=false`), and live autonomous agent tool-calling media loops |
+| Preserve and resume the agent task | Durable SQLite checkpoints; Windows same-boot close/reopen; live installed `NousResearch/hermes-agent v0.23.6` (`a6d60eda`) full `ColabHost` restart + zero-duplicate-effect `reconcile_colab_operation()` (`tool_exec_count=1`, WAL `history_len=1`), plus `v1.0.2` (`750c82d8`) WAL compatibility | Physical OS computer reboot, sleep/wake, power-cut recovery, and additional tool effect contracts |
+| Support multiple engines and agents | Eight engine API profiles and ten client recipes; two native lifecycle adapters (`LlamaCppLinuxAdapter` default Linux/Colab + `StrataLinuxAdapter` legacy/Windows) and installed `Hermes` continuation adapter | Native resource/lifecycle adapters for Ollama, vLLM, SGLang, LM Studio, MLX-LM, and additional agent hosts |
 
-The [accepted bounded result](../provenance/windows-handoff/controlled-11/README.md) uses explicit native ownership; an ordinary memory sample alone cannot authorize a resource transition. [Evidence](evidence.md), [integration scope](integrations.md) and the [development plan](../PLAN.md) distinguish this composition from portable API support and future everyday operation.
+The [Windows bounded result](../provenance/windows-handoff/controlled-11/README.md) and the [Linux/Colab `ggml-org/llama.cpp b13171` verification ledger](evidence.md#linuxcolab-ggml-orgllamacpp-b13171-verification--11-december-2026) both enforce explicit native ownership; an ordinary memory sample alone cannot authorize a resource transition. [Evidence](evidence.md), [integration scope](integrations.md) and the [development plan](../PLAN.md) distinguish verified native compositions from portable API support and still-open everyday operation.
 
 ## Acceptance: useful coexistence and completed work
 
@@ -68,6 +68,6 @@ Shared hardware cannot provide unlimited work with literally zero contention. Th
 
 ## Contribution direction
 
-The next milestone turns the accepted bounded workflow into a practical persistent host: durable demand while the model is unloaded, trusted user controls, observable waiting and cleanup across lifecycle changes. Broader engine and agent ports should reuse the qualified contracts and supply their own relevant validation.
+Headless Linux/Colab `ColabHost` + `ggml-org/llama.cpp b13171` now exercises durable demand, authenticated loopback controls, 3-way foreground responsiveness, mid-tool PGID interruption, stale-telemetry fail-closed gating, and installed `Hermes v0.23.6` restart reconciliation. The remaining milestones close physical OS reboot/power-cut qualification, everyday Windows desktop browser/game/video coexistence and multi-hour soak, native Windows `llama.cpp` support, passing visual/human-listened media quality, and additional engine/agent adapters.
 
 [Research references](research.md), [REFERENCES.bib](../REFERENCES.bib) and [NOTICE](../NOTICE) preserve the sources behind the design and reused code. Attribution belongs with the mechanism that uses it.

@@ -1,0 +1,152 @@
+{
+  "schema": "adaptive.always-on-controller-acceptance.v1",
+  "evidence_tier": "installed_agent_and_real_end_to_end",
+  "engine": "ggml-org/llama.cpp",
+  "release": "b13171",
+  "boot": {
+    "source": "linux-proc-boot_id-btime.v1",
+    "boot_id": "8f1616a0-b844-4c56-8edf-5c4d5d9165e6",
+    "btime": 1796901987,
+    "hostname": "<redacted-dual-16gb-cuda-linux>",
+    "colab_release_tag": null,
+    "cgroup": "<redacted-user-slice>"
+  },
+  "pillar1_abc_foreground_responsiveness": {
+    "condition_a_clean_baseline": {
+      "pid": 573497,
+      "frames": 120,
+      "target_frame_ms": 33.333,
+      "work_ms": {
+        "avg": 18.836,
+        "p50": 18.789,
+        "p95": 18.882,
+        "p99": 19.487,
+        "max": 21.821
+      },
+      "frame_ms": {
+        "avg": 33.332,
+        "p50": 33.331,
+        "p95": 33.34,
+        "p99": 33.365,
+        "max": 33.397,
+        "stalls_over_budget": 0,
+        "first_half_max": 33.397,
+        "second_half_p95": 33.335,
+        "second_half_max": 33.365
+      }
+    },
+    "condition_b_uncontrolled_ai": {
+      "pid": 573716,
+      "frames": 120,
+      "target_frame_ms": 33.333,
+      "work_ms": {
+        "avg": 20.506,
+        "p50": 19.805,
+        "p95": 24.484,
+        "p99": 25.232,
+        "max": 25.688
+      },
+      "frame_ms": {
+        "avg": 33.332,
+        "p50": 33.332,
+        "p95": 33.347,
+        "p99": 33.37,
+        "max": 33.394,
+        "stalls_over_budget": 0,
+        "first_half_max": 33.394,
+        "second_half_p95": 33.347,
+        "second_half_max": 33.37
+      }
+    },
+    "condition_c_adaptive_coordinated": {
+      "pid": 573977,
+      "frames": 360,
+      "target_frame_ms": 33.333,
+      "work_ms": {
+        "avg": 18.43,
+        "p50": 18.386,
+        "p95": 18.684,
+        "p99": 19.272,
+        "max": 20.411
+      },
+      "frame_ms": {
+        "avg": 33.331,
+        "p50": 33.332,
+        "p95": 33.338,
+        "p99": 33.361,
+        "max": 33.397,
+        "stalls_over_budget": 0,
+        "first_half_max": 33.397,
+        "second_half_p95": 33.337,
+        "second_half_max": 33.366
+      }
+    },
+    "parked_during_foreground": true,
+    "park_latency_s": 1.09,
+    "auto_resume_elapsed_s": 0.0,
+    "owner1": "llamacpp-fa1c4091e8854e1790f54290ea000e7e",
+    "owner2": "llamacpp-379ad5c2eaeb408bba2624173ecfb5bd",
+    "distinct_owner_after_fg": true,
+    "bg_during_fg_result": 200,
+    "bg_resumed_status": 200,
+    "bg_resumed_content": "COND_C_RESUMED_OK"
+  },
+  "pillar2_mid_tool_foreground_interruption": {
+    "receipt_status": "interrupted",
+    "passed": false,
+    "interrupted_pgids": [
+      574398
+    ],
+    "owned_processes_exited": true,
+    "has_durable_feedback": true,
+    "owner_after_recovery": "llamacpp-27a95506c3e7478e93665352b289ad7d"
+  },
+  "pillar4_controls_and_stale_telemetry": {
+    "unauthenticated_status_http": 401,
+    "control_status_http": 200,
+    "new_task_a_http": 201,
+    "new_task_b_http": 201,
+    "pause_a_http": 200,
+    "pause_a_state": null,
+    "resume_a_http": 200,
+    "resume_a_state": null,
+    "cancel_b_http": 200,
+    "cancel_b_state": null,
+    "stale_telemetry_failed_closed": true,
+    "stale_policy_reason": "activity_unavailable",
+    "recovered_after_fresh_telemetry": true
+  },
+  "pillar3_installed_hermes_restart_reconciliation": {
+    "hermes_version": "0.23.6",
+    "hermes_commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
+    "registered_tools_count": 3,
+    "delegation_audit_passed": true,
+    "tool_exec_count": 1,
+    "cpp_verified_sha256": "0ea4bc14bc88256d7b8d916f3b702f0207ae8de6056ed8e4d1d5e4848f531d45",
+    "snapshot_before_restart": "snap-01797007561466198570-8985e7dc60f6",
+    "checkpoint_required_reconciliation": true,
+    "reconcile_result": {
+      "reconciled": true,
+      "task_id": "hermes-reconcile-task",
+      "revision": 4,
+      "operation_id": "da2cb4c313d041f0ae6e0fa24085a0be",
+      "resolution": "completed",
+      "status": "passed",
+      "retry_permitted": false,
+      "requires_reconciliation": false
+    },
+    "hermes_wal_history_len": 1,
+    "post_restart_llm_status": 200,
+    "post_restart_llm_content": "HERMES_RECONCILED_OK",
+    "host2_closed": true
+  },
+  "final_gpu_teardown": {
+    "gpu0_free_mib": 16144.125,
+    "gpu1_free_mib": 16144.125,
+    "gpu0_compute_pids": [],
+    "gpu1_compute_pids": []
+  },
+  "passed": true,
+  "hardware_class": "dual-16gb-cuda-linux-121gib-ram",
+  "recorded_date_utc": "2026-12-11"
+}
