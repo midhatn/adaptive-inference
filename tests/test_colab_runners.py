@@ -628,6 +628,14 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
         self.assertIsNone(failed_cal_preflight["semantic_audio_passed"])
         self.assertFalse(failed_cal_preflight["available"])
 
+    def test_live_colab_e2e_wires_restoring_active_fn_for_t4_and_l4(self) -> None:
+        src = (ROOT / "examples" / "colab" / "live_colab_e2e.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(
+            src.count("restoring_active_fn=lambda: bool(host_ref and host_ref[0].adapter_restoring_active())"),
+            2,
+            "Both _run_live_t4 and _run_live_l4 must wire restoring_active_fn into LinuxActivityReader",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
