@@ -639,5 +639,25 @@ class LlamaCppAdapterLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 )
 
 
+    def test_direct_io_moe_cache_flag_round_trips_and_sets_env_on_non_t4(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spec = LlamaCppLaunchSpec(
+                executable="/usr/local/bin/llama-server",
+                model_path=root / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+                preset_path=root / "m.ini",
+                low_ram_t4=False,
+                direct_io_moe_cache=True,
+                load_mode="mmap",
+                lazy_mode="on",
+                moe_cache_mib=12288,
+            )
+            env = spec.build_env({})
+            self.assertEqual(env.get("LLAMA_MOE_CACHE_DIRECT_IO"), "1")
+            rebuilt = LlamaCppLaunchSpec.from_dict(spec.to_dict())
+            self.assertTrue(rebuilt.direct_io_moe_cache)
+            self.assertEqual(rebuilt.build_env({}).get("LLAMA_MOE_CACHE_DIRECT_IO"), "1")
+
+
 if __name__ == "__main__":
     unittest.main()

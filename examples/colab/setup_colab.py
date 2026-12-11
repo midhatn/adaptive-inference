@@ -109,6 +109,8 @@ def build_llamacpp_iq3s_config(
     moe_cache_cpu_share: float = 0.0,
     tensor_split: str | None = None,
     include_vision: bool = True,
+    direct_io_moe_cache: bool | None = None,
+    host_ram_gib: float | None = None,
 ) -> LlamaCppLaunchSpec:
     """Build a `ggml-org/llama.cpp` Router Mode hybrid GPU/CPU/RAM/SSD spec preserving IQ3_S quality."""
     resolved_dir = llamacpp_dir if llamacpp_dir is not None else Path("/content/llama.cpp")
@@ -147,6 +149,28 @@ def build_llamacpp_iq3s_config(
         if moe_cache_mib is not None
         else (DEFAULT_T4_MOE_CACHE_MIB if is_t4 else DEFAULT_L4_MOE_CACHE_MIB)
     )
+    total_model_bytes = sum(p.stat().st_size for p in shards if p.is_file())
+    if mmproj is not None and mmproj.is_file():
+        total_model_bytes += mmproj.stat().st_size
+    if is_t4:
+        use_direct_io = True
+    elif direct_io_moe_cache is not None:
+        use_direct_io = bool(direct_io_moe_cache)
+    else:
+        eff_ram_gib = host_ram_gib
+        if eff_ram_gib is None and sys.platform.startswith("linux"):
+            try:
+                from adaptive_inference.colab.llamacpp_adapter import read_container_memory
+
+                eff_ram_gib = read_container_memory().total_ram_gib
+            except Exception:
+                eff_ram_gib = None
+        if eff_ram_gib is None:
+            eff_ram_gib = 52.0
+        # When model GGUF exceeds 80% of container RAM (e.g. 84 GiB IQ3_S on 52 GiB Colab L4),
+        # buffered page-cache mmap saturates cgroup v2 memory and spikes PSI memory full avg10.
+        # Stream with lazy mmap + LLAMA_MOE_CACHE_DIRECT_IO=1 to keep host RAM clean.
+        use_direct_io = total_model_bytes >= int(float(eff_ram_gib) * 0.80 * (1024**3))
     return LlamaCppLaunchSpec(
         executable=exe,
         model_path=primary_model,
@@ -155,8 +179,9 @@ def build_llamacpp_iq3s_config(
         mmproj_path=mmproj,
         port=int(port),
         low_ram_t4=is_t4,
-        load_mode="mmap" if is_t4 else "auto",
-        lazy_mode="on" if is_t4 else "auto",
+        direct_io_moe_cache=use_direct_io,
+        load_mode="mmap" if use_direct_io else "auto",
+        lazy_mode="on" if use_direct_io else "auto",
         n_gpu_layers="all",
         cpu_moe=True,
         moe_cache_mib=eff_moe_cache,

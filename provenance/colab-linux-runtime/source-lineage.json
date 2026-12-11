@@ -31,8 +31,8 @@
       "source": "src/adaptive_inference/colab/linux_recipes.py"
     },
     "colab/llamacpp_adapter.py": {
-      "ast_sha256": "921db5aec4610d191b8844654f4ef2a3961203b572459c546f7b9fc944a38f34",
-      "sha256": "9a497aed2e78bb3bc0e338e2b14b530c7701a93e8f754ad89528874ee1f8c4ba",
+      "ast_sha256": "610c1a0815b8b498a26a594735e839da91ff6c41ebb224b625997a02043fea79",
+      "sha256": "78424f01cc3feabbec121758af88725c82a6321fb7f93b000306ec69551d8be9",
       "source": "src/adaptive_inference/colab/llamacpp_adapter.py"
     },
     "colab/nvml_linux.py": {

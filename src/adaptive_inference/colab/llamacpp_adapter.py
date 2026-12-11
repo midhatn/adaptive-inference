@@ -210,6 +210,7 @@ class LlamaCppLaunchSpec:
     port: int = DEFAULT_LLAMACPP_PORT
     shutdown_timeout_s: float = 30.0
     low_ram_t4: bool = False
+    direct_io_moe_cache: bool = False
     load_mode: str = "mmap"
     lazy_mode: str = "on"
     n_gpu_layers: str | int = "all"
@@ -339,7 +340,7 @@ class LlamaCppLaunchSpec:
             for k, v in source.items()
             if not k.startswith("HERMES_") and not k.startswith("STRATA_")
         }
-        if self.low_ram_t4 and "LLAMA_MOE_CACHE_DIRECT_IO" not in self.env:
+        if (self.low_ram_t4 or self.direct_io_moe_cache) and "LLAMA_MOE_CACHE_DIRECT_IO" not in self.env:
             merged["LLAMA_MOE_CACHE_DIRECT_IO"] = "1"
         merged.update({str(k): str(v) for k, v in self.env.items()})
         if self.lib_dirs:
@@ -364,6 +365,7 @@ class LlamaCppLaunchSpec:
             "port": self.port,
             "shutdown_timeout_s": float(self.shutdown_timeout_s),
             "low_ram_t4": bool(self.low_ram_t4),
+            "direct_io_moe_cache": bool(self.direct_io_moe_cache),
             "load_mode": self.load_mode,
             "lazy_mode": self.lazy_mode,
             "n_gpu_layers": self.n_gpu_layers,
@@ -413,6 +415,7 @@ class LlamaCppLaunchSpec:
             port=int(data.get("port", DEFAULT_LLAMACPP_PORT)),
             shutdown_timeout_s=float(data.get("shutdown_timeout_s", 30.0)),
             low_ram_t4=bool(data.get("low_ram_t4", False)),
+            direct_io_moe_cache=bool(data.get("direct_io_moe_cache", False)),
             load_mode=str(data.get("load_mode", "mmap")),
             lazy_mode=str(data.get("lazy_mode", "on")),
             n_gpu_layers=data.get("n_gpu_layers", "all"),
