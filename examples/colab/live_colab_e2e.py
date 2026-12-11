@@ -575,6 +575,8 @@ def _build_live_adapter_and_gateway(
             backend_kind="llamacpp",
             backend_url=f"http://{spec.host}:{spec.port}/v1",
             backend_revision=f"llamacpp-{profile.llamacpp_version}",
+            upstream_timeout_s=1200.0,
+            upstream_read_timeout_s=900.0,
         )
         return adapter, gw_cfg
 
@@ -609,6 +611,8 @@ def _build_live_adapter_and_gateway(
         backend_kind="strata",
         backend_url=f"http://127.0.0.1:{profile.strata_port}/v1",
         backend_revision=f"strata-{profile.strata_version}",
+        upstream_timeout_s=1200.0,
+        upstream_read_timeout_s=900.0,
     )
     return adapter, gw_cfg
 
@@ -627,7 +631,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
         local_dir,
         tier="t4",
         vram_timeout_s=args.vram_timeout_s,
-        ready_timeout_s=300.0,
+        ready_timeout_s=540.0,
     )
     policy = ColabContentionPolicy(recovery_s=5.0)
     host_ref: list[ColabHost] = []
@@ -654,8 +658,9 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
     }
     try:
         t0 = time.monotonic()
-        await asyncio.wait_for(adapter.start(), timeout=300.0)
-        await host.start(parked=False, timeout_s=300.0)
+        await asyncio.wait_for(adapter.start(), timeout=540.0)
+        await host.start(parked=False, timeout_s=600.0)
+        await host.new_task("colab-t4-live-e2e", "Run T4 contention/tool handoffs and restore IQ3_S")
         gpu = nvml.sample(0)
         mem = read_container_memory()
         owner1 = adapter.owner_id
@@ -834,7 +839,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         adapter=adapter,
         policy=policy,
         reader=reader,
-        restore_requirements=ToolRequirements(ram_gib=32.0, commit_gib=32.0, vram_mib=18000.0),
+        restore_requirements=profile.restore_requirements,
         restore_disk_gib=profile.operational_restore_disk_gib,
     )
     host_ref.append(host)
@@ -850,8 +855,9 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     }
     try:
         t0 = time.monotonic()
-        await asyncio.wait_for(adapter.start(), timeout=360.0)
-        await host.start(parked=False, timeout_s=360.0)
+        await asyncio.wait_for(adapter.start(), timeout=540.0)
+        await host.start(parked=False, timeout_s=600.0)
+        await host.new_task("colab-l4-live-e2e", "Run L4 Autonomous Media handoff and CPU mmproj vision critique")
         owner1 = adapter.owner_id
         gpu = nvml.sample(0)
         mem = read_container_memory()
@@ -966,6 +972,16 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         }
         result["phase8_clean_close"] = await host.close()
         return result
+    except Exception as exc:
+        result["error"] = f"{type(exc).__name__}: {exc}"
+        result["controller_state_on_error"] = host.controller.state
+        result["controller_waiting_reason"] = host.controller.waiting_reason
+        result["policy_reason_on_error"] = policy.reason
+        if args.output is not None:
+            out_p = args.output.expanduser().resolve()
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        raise
     finally:
         comfy_exited = comfy_proc is None or comfy_proc.poll() is not None
         if comfy_proc is not None and not comfy_exited:

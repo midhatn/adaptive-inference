@@ -11,8 +11,8 @@
       "source": "src/adaptive_inference/colab/boot_state.py"
     },
     "colab/colab_host.py": {
-      "ast_sha256": "ba92f0a9658bdebe9a5e03a42f4d60bd51be32c47cf9a4e5a5df22b1770cbb1a",
-      "sha256": "04e5ba79d286d497feaf92954e980799a94dd8ffcd85d59741a56530e34658b0",
+      "ast_sha256": "d77c118c9be29a052f2ef27fd0cf268f333b05cee0901347af1e0be619707060",
+      "sha256": "6f229496d5f192a55d4f641622870e578171743660abf98bd18edc440c59d112",
       "source": "src/adaptive_inference/colab/colab_host.py"
     },
     "colab/hermes_bridge.py": {
@@ -21,8 +21,8 @@
       "source": "src/adaptive_inference/colab/hermes_bridge.py"
     },
     "colab/linux_activity.py": {
-      "ast_sha256": "2de97910efe8f027d45909bea8c005a47f701283a278d1b345f85c532f60afc3",
-      "sha256": "4390c5bac3ad3399f6f2a746d755e851f798822916fe6945a85da705da63e34f",
+      "ast_sha256": "c6f330bc3abf9aaf73c354436f64905df47523efc11914b6375c6e2fddad9e8f",
+      "sha256": "73be9812c5305c8a5274c45c5aa333b6fbd48ebd4cb320b33273afede034b958",
       "source": "src/adaptive_inference/colab/linux_activity.py"
     },
     "colab/linux_recipes.py": {

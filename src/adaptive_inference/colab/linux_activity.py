@@ -180,9 +180,11 @@ def read_psi(
 
     cpu_some = (cpu_parsed.get("some") or {}).get("avg10")
     mem_some = (mem_parsed.get("some") or {}).get("avg10")
+    mem_full = (mem_parsed.get("full") or {}).get("avg10")
     return {
         "cpu_some_avg10": float(cpu_some) if cpu_some is not None else None,
         "memory_some_avg10": float(mem_some) if mem_some is not None else None,
+        "memory_full_avg10": float(mem_full) if mem_full is not None else None,
         "cpu": cpu_parsed,
         "memory": mem_parsed,
     }
@@ -248,6 +250,7 @@ class LinuxActivityReader:
         owned_pgids_fn: Callable[[], Iterable[int]] | None = None,
         owned_pids_fn: Callable[[], Iterable[int]] | None = None,
         interactive_active_fn: Callable[[], bool] | None = None,
+        restoring_active_fn: Callable[[], bool] | None = None,
         memory_reader_fn: Callable[[], ContainerMemorySnapshot | dict[str, Any]] | None = None,
         clock: Callable[[], float] = time.monotonic,
         clk_tck: int | None = None,
@@ -267,6 +270,7 @@ class LinuxActivityReader:
         self._owned_pgids_fn = owned_pgids_fn
         self._owned_pids_fn = owned_pids_fn
         self._interactive_active_fn = interactive_active_fn
+        self._restoring_active_fn = restoring_active_fn
         self._memory_reader_fn = memory_reader_fn
         self._clock = clock
         if clk_tck is not None:
@@ -484,6 +488,7 @@ class LinuxActivityReader:
         contenders.sort(key=lambda item: (item[0], item[1], item[2], -item[3].pid), reverse=True)
 
         interactive_active = bool(self._interactive_active_fn()) if self._interactive_active_fn else False
+        restoring_active = bool(self._restoring_active_fn()) if self._restoring_active_fn else False
         host_ident = self._host_identity(proc_stats)
 
         if contenders and (contenders[0][0] == 1 or contenders[0][1] > self.cpu_activity_floor):
@@ -543,6 +548,7 @@ class LinuxActivityReader:
             "psi": psi_data,
             "gpu": gpu_dict,
             "interactive_requests_active": interactive_active,
+            "adapter_restoring_active": restoring_active,
             "external_contenders": [
                 {
                     "pid": st.pid,
@@ -666,8 +672,11 @@ class ColabContentionPolicy(ForegroundPolicy):
 
         psi = sample.get("psi") if isinstance(sample.get("psi"), dict) else {}
         psi_mem = psi.get("memory_some_avg10")
+        psi_mem_full = psi.get("memory_full_avg10")
         psi_cpu = psi.get("cpu_some_avg10")
         if psi_mem is not None and not number(psi_mem):
+            return self._invalid("activity_unavailable")
+        if psi_mem_full is not None and not number(psi_mem_full):
             return self._invalid("activity_unavailable")
         if psi_cpu is not None and not number(psi_cpu):
             return self._invalid("activity_unavailable")
@@ -679,14 +688,23 @@ class ColabContentionPolicy(ForegroundPolicy):
 
         self.last = deepcopy(sample)
 
+        cpu_busy = not ignored and cpu is not None and cpu >= self.cpu_engage_cores
         ram_pressure = min(ram, commit) < self.min_available_gib
-        psi_mem_pressure = psi_mem is not None and psi_mem >= self.psi_mem_threshold
+        restoring_active = bool(sample.get("adapter_restoring_active", False))
+        abundant_ram = min(ram, commit) >= max(self.min_available_gib * 2.0, self.min_available_gib + 4.0)
+        # During a large mmap adapter restore (plus its 15s avg10 decay window) with abundant
+        # MemAvailable and zero external contenders, sequential clean file-cache reclaim raises
+        # /proc/pressure/memory `some avg10` without real memory contention; gate on `full avg10`
+        # (system-wide thrashing) while keeping `ram_pressure` and steady-state `some avg10` strict.
+        if restoring_active and abundant_ram and not external_gpu and not cpu_busy and not recent:
+            psi_mem_pressure = psi_mem_full is not None and psi_mem_full >= self.psi_mem_threshold
+        else:
+            psi_mem_pressure = psi_mem is not None and psi_mem >= self.psi_mem_threshold
         psi_cpu_pressure = (
             self.psi_cpu_threshold is not None
             and psi_cpu is not None
             and psi_cpu >= self.psi_cpu_threshold
         )
-        cpu_busy = not ignored and cpu is not None and cpu >= self.cpu_engage_cores
         busy = recent or cpu_busy or external_gpu or psi_cpu_pressure
         clear = (
             not ram_pressure

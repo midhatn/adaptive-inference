@@ -534,5 +534,57 @@ class ColabContentionPolicyTests(unittest.TestCase):
             self.assertEqual(policy.reason, "foreground_clear")
 
 
+    def test_self_mmap_restore_psi_some_ignored_only_when_ram_abundant_and_no_external_contenders(self):
+        policy = ColabContentionPolicy(
+            ignored_identities=[(100, 10)],
+            recovery_s=0.0,
+            psi_mem_threshold=10.0,
+            min_available_gib=4.0,
+        )
+        # During adapter restore with abundant RAM (48 GiB >= 8 GiB) and zero external contenders,
+        # clean page-cache reclaim (memory_some_avg10=28.0, memory_full_avg10=0.0) must NOT kill restore.
+        s_restore = self._sample(1.0, ram=48.0, commit=48.0, psi_mem=28.0)
+        s_restore["psi"]["memory_full_avg10"] = 0.0
+        s_restore["adapter_restoring_active"] = True
+        self.assertTrue(policy.observe(s_restore, 1.0))
+        self.assertFalse(policy.yield_requested)
+
+        # True system-wide thrashing (memory_full_avg10 >= 10.0) MUST still yield even during restore.
+        s_full = self._sample(1.5, ram=48.0, commit=48.0, psi_mem=28.0)
+        s_full["psi"]["memory_full_avg10"] = 12.5
+        s_full["adapter_restoring_active"] = True
+        self.assertFalse(policy.observe(s_full, 1.5))
+        self.assertTrue(policy.yield_requested)
+        self.assertEqual(policy.reason, "psi_memory_pressure")
+
+        # Low available RAM (< 2 * min_available_gib) MUST still yield on memory_some_avg10 during restore.
+        policy_low = ColabContentionPolicy(
+            ignored_identities=[(100, 10)],
+            recovery_s=0.0,
+            psi_mem_threshold=10.0,
+            min_available_gib=4.0,
+        )
+        s_low = self._sample(1.0, ram=6.0, commit=6.0, psi_mem=14.0)
+        s_low["psi"]["memory_full_avg10"] = 0.0
+        s_low["adapter_restoring_active"] = True
+        self.assertFalse(policy_low.observe(s_low, 1.0))
+        self.assertTrue(policy_low.yield_requested)
+        self.assertEqual(policy_low.reason, "psi_memory_pressure")
+
+        # Steady state (adapter_restoring_active=False) MUST still yield on memory_some_avg10 even with abundant RAM.
+        policy_steady = ColabContentionPolicy(
+            ignored_identities=[(100, 10)],
+            recovery_s=0.0,
+            psi_mem_threshold=10.0,
+            min_available_gib=4.0,
+        )
+        s_steady = self._sample(1.0, ram=48.0, commit=48.0, psi_mem=14.0)
+        s_steady["psi"]["memory_full_avg10"] = 0.0
+        s_steady["adapter_restoring_active"] = False
+        self.assertFalse(policy_steady.observe(s_steady, 1.0))
+        self.assertTrue(policy_steady.yield_requested)
+        self.assertEqual(policy_steady.reason, "psi_memory_pressure")
+
+
 if __name__ == "__main__":
     unittest.main()

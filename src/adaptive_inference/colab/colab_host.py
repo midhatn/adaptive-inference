@@ -502,6 +502,9 @@ class ColabHost:
         self.controller.bind_scheduler(self.gateway.scheduler)
         if callable(getattr(self.adapter, "bind_scheduler_probe", None)):
             self.adapter.bind_scheduler_probe(self.gateway.scheduler.status)
+        self._last_restoring_s: float | None = None
+        if isinstance(self.reader, LinuxActivityReader) and self.reader._restoring_active_fn is None:
+            self.reader._restoring_active_fn = self.adapter_restoring_active
         self._install_background_priority_gate()
 
         self.control_app: web.Application | None = None
@@ -573,6 +576,16 @@ class ColabHost:
         if sched.active is not None and sched.active.request_class == "normal":
             return True
         return any(t.request_class == "normal" for t in sched.pending.values())
+
+    def adapter_restoring_active(self, *, decay_s: float = 15.0) -> bool:
+        """Return True while the controller is restoring the adapter or within the PSI avg10 decay window."""
+        now = float(self._clock())
+        if self.controller.state == "restoring":
+            self._last_restoring_s = now
+            return True
+        if self._last_restoring_s is not None and 0.0 <= (now - self._last_restoring_s) <= decay_s:
+            return True
+        return False
 
     def _backend_host_port(self) -> tuple[str, int]:
         parsed = urlsplit(self.config.backend_url)

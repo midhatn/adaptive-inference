@@ -515,5 +515,13 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
         self.assertIn("prepare_linux_video_recipe(", src)
 
 
+    def test_live_colab_e2e_registers_durable_demand_and_long_read_timeout(self) -> None:
+        source = (ROOT / "examples/colab/live_colab_e2e.py").read_text(encoding="utf-8")
+        self.assertIn('await host.new_task("colab-t4-live-e2e"', source)
+        self.assertIn('await host.new_task("colab-l4-live-e2e"', source)
+        self.assertIn("upstream_read_timeout_s=900.0", source)
+        self.assertNotIn("ToolRequirements(ram_gib=32.0", source)
+
+
 if __name__ == "__main__":
     unittest.main()
