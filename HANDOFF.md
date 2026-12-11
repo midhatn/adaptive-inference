@@ -5,7 +5,7 @@ Read [AGENTS.md](AGENTS.md) first. The repository, its retained evidence and cur
 Git state are authoritative; no previous conversation or particular AI provider
 is required to understand the intended work.
 
-**Snapshot date: 10 December 2026 (`main` post-PR #43 `e1ef49786faa`, follow-up branch `feat/colab-reproducible-runners-and-audio-review`).** Recheck branch heads, PRs, task ownership and
+**Snapshot date: 11 December 2026 (`main` post-PR #44 `b1c6abd74c0a`, follow-up branch `feat/tool-pgid-loopback-and-suite-gates`).** Recheck branch heads, PRs, task ownership and
 the actual machine before acting. This file does not reserve hardware or assert
 that a previously recorded process is still running.
 
@@ -46,6 +46,15 @@ do not restart completed milestones from historical instructions.
 | How should multiple contributors share the work? | [Collaboration workflow](docs/multi-agent-collaboration.md), [task template](.github/ISSUE_TEMPLATE/agent_task.md) |
 
 ## Current continuation state
+
+**PR #1 runtime hardening & architectural engine pivot — 11 December 2026 (`feat/tool-pgid-loopback-and-suite-gates`, post-PR #44 `b1c6abd74c0a`):**
+- **Hardening fixes (component-verified, all 77 predecessor runtime modules untouched):**
+  - *Managed tool-child PGID exclusion:* Added thread-safe `register_active_tool_pgid` / `unregister_active_tool_pgid` / `active_tool_pgids` / `owned_pgids` on `ColabCapacityController` (auto-clearing on confirmed `complete_tool` and host shutdown), wired `_PosixStageRunner` in `src/adaptive_inference/colab/linux_recipes.py` with backward-compatible controller hooks, and wired `src/adaptive_inference/cli.py` and `examples/colab/live_colab_e2e.py` so `LinuxActivityReader` excludes active managed tool PGIDs (C++ recipes, NVENC recipes, ComfyUI) without hiding unregistered external foreground contention (`examples/colab/contention_workloads.py`).
+  - *Loopback control-host enforcement:* `ColabHost.__init__` now enforces loopback `control_host` (`127.0.0.1`, `::1`, `localhost`) fail-closed with `ValueError` and brackets IPv6 control URLs.
+  - *Operational vs. fresh-install disk headroom:* Separated operational runtime restore headroom (`T4: 2.0 GiB`, `L4: 4.0 GiB` via `ColabProfile.operational_restore_disk_gib`) from fresh-install provisioning floors (`min_disk_gib`: `40.0 / 80.0 GiB`) in `src/adaptive_inference/colab/profile.py` and `cli.py`.
+  - *Fail-closed suite pass gates & live runner API fixes:* Replaced hardcoded `report["passed"] = True` in `examples/colab/run_l4_suite.py` and `examples/colab/run_t4_suite.py` with fail-closed `evaluate_l4_suite_report` / `evaluate_t4_suite_report` gates and non-zero exit codes on failure (retaining failed JSON reports verbatim). Fixed `examples/colab/live_colab_e2e.py` to call `prepare_linux_cpp_recipe` / `prepare_linux_video_recipe` under `host.controller`, remove unsupported `reason=` on `acquire_tool`, call `complete_tool(..., owned_processes_exited=True)` synchronously, wait for restore, and close `host` on all exit paths.
+  - *Source lineage:* Updated `provenance/colab-linux-runtime/source-lineage.json` (LF endings) for the four reviewed edits (`cli.py`, `colab/colab_host.py`, `colab/linux_recipes.py`, `colab/profile.py`).
+- **Next architectural direction (user-directed, effective immediately after PR #1):** Move away from Strata toward generalized inference engines starting with [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) using the same hybrid GPU/CPU/RAM/SSD offloading strategy for the locked [`ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`)](https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/tree/main/IQ3_S) baseline (`65,536` context, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning_budget_tokens=8192`, `experimental_speed_projection=False`, CPU vision `mmproj`). All historical Strata receipts and the 77 predecessor runtime modules remain preserved verbatim as historical reference.
 
 **Colab T4 & L4 always-on verification — 8 December 2026 (`feat/colab-t4-l4-always-on`):**
 The standalone Linux/Colab runtime (`src/adaptive_inference/colab/` and

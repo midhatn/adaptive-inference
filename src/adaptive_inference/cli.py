@@ -245,9 +245,15 @@ async def _colab_start(args) -> dict:
     )
     policy = ColabContentionPolicy()
     host_ref: list[ColabHost] = []
+
+    def _owned_pgids() -> set[int]:
+        if host_ref:
+            return host_ref[0].owned_pgids()
+        return adapter.owned_pgids()
+
     reader = LinuxActivityReader(
         nvml_reader=nvml_reader,
-        owned_pgids_fn=adapter.owned_pgids,
+        owned_pgids_fn=_owned_pgids,
         interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
     )
     host = ColabHost(
@@ -258,7 +264,7 @@ async def _colab_start(args) -> dict:
         policy=policy,
         reader=reader,
         restore_requirements=profile.restore_requirements,
-        restore_disk_gib=float(profile.hardware_envelope["min_disk_gib"]),
+        restore_disk_gib=profile.operational_restore_disk_gib,
     )
     host_ref.append(host)
 

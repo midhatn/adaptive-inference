@@ -59,6 +59,8 @@ from adaptive_inference.colab.linux_recipes import (
     MINIMAX_H3_VIDEO_SPEC,
     TURBO_IMAGE_SPEC,
     evaluate_audio_review_preflight,
+    prepare_linux_cpp_recipe,
+    prepare_linux_video_recipe,
     run_linux_cpp_recipe,
     run_linux_video_recipe,
     validate_h3_prompt_spec,
@@ -540,9 +542,23 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
     )
     adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=300.0)
     policy = ColabContentionPolicy(recovery_s=5.0)
-    reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
+    host_ref: list[ColabHost] = []
+    reader = LinuxActivityReader(
+        owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
+        interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
+    )
     gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
-    host = ColabHost(gw_cfg, local_dir=local_dir, persist_dir=persist_dir, adapter=adapter, policy=policy, reader=reader)
+    host = ColabHost(
+        gw_cfg,
+        local_dir=local_dir,
+        persist_dir=persist_dir,
+        adapter=adapter,
+        policy=policy,
+        reader=reader,
+        restore_requirements=profile.restore_requirements,
+        restore_disk_gib=profile.operational_restore_disk_gib,
+    )
+    host_ref.append(host)
     nvml = LinuxNvmlReader()
     result: dict[str, Any] = {
         "schema": "adaptive.colab.t4-live-e2e.v2",
@@ -599,33 +615,57 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             "new_owner_id": adapter.owner_id,
             "distinct_owner": adapter.owner_id != owner1,
         }
-        close_res = await host.close()
-        result["host_clean_stop"] = close_res
-
-        # M4 native POSIX recipes (cpp17 + h264_nvenc)
+        # M4 native POSIX recipes (cpp17 + h264_nvenc) under ColabHost controller handoff
         work_tools = local_dir / "tool_runs"
         work_tools.mkdir(parents=True, exist_ok=True)
         cmake_exe = LinuxExecutable.from_path(Path(shutil.which("cmake") or "/usr/bin/cmake"))
         ctest_exe = LinuxExecutable.from_path(Path(shutil.which("ctest") or "/usr/bin/ctest"))
         cxx_exe = LinuxExecutable.from_path(Path(shutil.which("g++") or "/usr/bin/g++"))
         make_exe = LinuxExecutable.from_path(Path(shutil.which("make") or "/usr/bin/make"))
-        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, cxx=cxx_exe, make=make_exe)
+        cpp_settings = LinuxCompilerSettings(cmake=cmake_exe, ctest=ctest_exe, compiler=cxx_exe, make=make_exe)
         cpp_spec = TaskSpec.compiler_stdout_demo()
         cpp_op = hashlib.md5(b"t4-live-cpp-pass").hexdigest()
-        cpp_res = await run_linux_cpp_recipe(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, settings=cpp_settings)
+        cpp_recipe = prepare_linux_cpp_recipe(
+            cpp_settings,
+            spec=cpp_spec,
+            args={},
+            operation_id=cpp_op,
+            root=work_tools,
+        )
+        cpp_res = await run_linux_cpp_recipe(
+            host.controller,
+            cpp_recipe,
+            task_deadline=time.monotonic() + cpp_settings.max_seconds,
+        )
         cpp_ver = verify_linux_cpp_artifacts(work_tools, spec=cpp_spec, args={}, operation_id=cpp_op, result=cpp_res)
 
         ffmpeg_exe = LinuxExecutable.from_path(Path(shutil.which("ffmpeg") or "/usr/bin/ffmpeg"))
         ffprobe_exe = LinuxExecutable.from_path(Path(shutil.which("ffprobe") or "/usr/bin/ffprobe"))
+        vid_env = (
+            (("LD_LIBRARY_PATH", "/usr/lib64-nvidia"),)
+            if Path("/usr/lib64-nvidia").is_dir()
+            else ()
+        )
         vid_settings = LinuxVideoSettings(
             ffmpeg=ffmpeg_exe,
             ffprobe=ffprobe_exe,
+            environment=vid_env,
             job_memory_mib=None,
-            extra_env={"LD_LIBRARY_PATH": "/usr/lib64-nvidia"} if Path("/usr/lib64-nvidia").is_dir() else {},
         )
         vid_spec = TaskSpec.video_testclip_demo()
         vid_op = hashlib.md5(b"t4-live-vid-pass").hexdigest()
-        vid_res = await run_linux_video_recipe(work_tools, spec=vid_spec, args={}, operation_id=vid_op, settings=vid_settings)
+        vid_recipe = prepare_linux_video_recipe(
+            vid_settings,
+            spec=vid_spec,
+            args={},
+            operation_id=vid_op,
+            root=work_tools,
+        )
+        vid_res = await run_linux_video_recipe(
+            host.controller,
+            vid_recipe,
+            task_deadline=time.monotonic() + vid_settings.max_seconds,
+        )
         verify_linux_video_artifacts(work_tools, spec=vid_spec, args={}, operation_id=vid_op, result=vid_res)
         result["m4_live_tools"] = {
             "cpp_status": cpp_res.get("status"),
@@ -633,6 +673,8 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
             "video_status": vid_res.get("status"),
             "video_media": vid_res.get("media"),
         }
+        close_res = await host.close()
+        result["host_clean_stop"] = close_res
 
         snap = sync_state_snapshot(local_dir, persist_dir)
         restore_dir = local_dir.parent / "adaptive_restored_t4"
@@ -679,7 +721,11 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     )
     adapter = StrataLinuxAdapter(spec, vram_timeout_s=args.vram_timeout_s, ready_timeout_s=360.0)
     policy = ColabContentionPolicy(recovery_s=5.0)
-    reader = LinuxActivityReader(owned_pgids_fn=adapter.owned_pgids)
+    host_ref: list[ColabHost] = []
+    reader = LinuxActivityReader(
+        owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
+        interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
+    )
     gw_cfg = Config(host="127.0.0.1", port=profile.gateway.port, backend_kind="strata", backend_url="http://127.0.0.1:18098/v1")
     host = ColabHost(
         gw_cfg,
@@ -689,10 +735,14 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         policy=policy,
         reader=reader,
         restore_requirements=ToolRequirements(ram_gib=32.0, commit_gib=32.0, vram_mib=18000.0),
+        restore_disk_gib=profile.operational_restore_disk_gib,
     )
+    host_ref.append(host)
     nvml = LinuxNvmlReader()
     comfy_url = f"http://127.0.0.1:{args.comfy_port}"
     comfy_proc: subprocess.Popen[bytes] | None = None
+    comfy_pgid: int | None = None
+    grant: Any = None
     result: dict[str, Any] = {
         "schema": "adaptive.colab.l4-v0229-v0474-e2e.v2",
         "evidence_tier": "real_end_to_end",
@@ -713,7 +763,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
             "vram_free_mib": gpu.free_mib,
         }
         t_park = time.monotonic()
-        grant = await host.controller.acquire_tool(COLAB_COMFY_VIDEO_REQUIREMENTS, reason="autonomous_media_l4")
+        grant = await host.controller.acquire_tool(COLAB_COMFY_VIDEO_REQUIREMENTS, timeout_s=600.0)
         result["phase2_tier2_parked"] = {
             "park_elapsed_s": round(time.monotonic() - t_park, 2),
             "available_ram_gib": round(read_container_memory().available_ram_gib, 3),
@@ -728,6 +778,8 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        comfy_pgid = os.getpgid(comfy_proc.pid)
+        host.controller.register_active_tool_pgid(grant.token, comfy_pgid)
         comfy_ready = False
         for _ in range(90):
             try:
@@ -759,13 +811,24 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         vid_name = h3_res["outputs"]["13"]["images"][0]["filename"]
         vid_path = comfy_root / "output" / vid_name
 
-        os.killpg(os.getpgid(comfy_proc.pid), 15)
+        os.killpg(comfy_pgid if comfy_pgid is not None else os.getpgid(comfy_proc.pid), 15)
         comfy_proc.wait(timeout=30)
+        if comfy_pgid is not None:
+            host.controller.unregister_active_tool_pgid(grant.token, comfy_pgid)
+            comfy_pgid = None
         comfy_proc = None
         result["phase5_comfy_stopped"] = {"vram_free_mib": nvml.sample(0).free_mib}
 
         t_restore = time.monotonic()
-        await host.controller.complete_tool(grant)
+        host.controller.complete_tool(grant, owned_processes_exited=True)
+        grant = None
+        restore_deadline = time.monotonic() + 360.0
+        while host.controller.state != "serving":
+            if host.controller.fault is not None:
+                raise RuntimeError(f"Controller faulted while restoring IQ3_S: {host.controller.fault}")
+            if time.monotonic() >= restore_deadline:
+                raise TimeoutError(f"Timed out waiting for IQ3_S restore (state={host.controller.state!r})")
+            await asyncio.sleep(0.5)
         result["phase6_iq3_s_restored"] = {
             "restore_elapsed_s": round(time.monotonic() - t_restore, 2),
             "new_owner_id": adapter.owner_id,
@@ -803,12 +866,25 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         result["phase8_clean_close"] = await host.close()
         return result
     finally:
-        if comfy_proc is not None and comfy_proc.poll() is None:
+        comfy_exited = comfy_proc is None or comfy_proc.poll() is not None
+        if comfy_proc is not None and not comfy_exited:
             try:
-                os.killpg(os.getpgid(comfy_proc.pid), 15)
+                os.killpg(comfy_pgid if comfy_pgid is not None else os.getpgid(comfy_proc.pid), 15)
                 comfy_proc.wait(timeout=15)
+                comfy_exited = True
             except Exception:
                 comfy_proc.kill()
+                comfy_proc.wait(timeout=5)
+                comfy_exited = comfy_proc.poll() is not None
+        if grant is not None and comfy_pgid is not None and comfy_exited:
+            host.controller.unregister_active_tool_pgid(grant.token, comfy_pgid)
+        if grant is not None and host.controller.tool is grant:
+            try:
+                host.controller.complete_tool(grant, owned_processes_exited=comfy_exited)
+            except Exception:
+                pass
+        if not host.closed:
+            await host.close()
         nvml.close()
 
 

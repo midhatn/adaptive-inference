@@ -76,6 +76,7 @@ T4_PRESET_ENVELOPE: dict[str, Any] = {
     "min_ram_gib": 10.0,
     "min_vram_mib": 12000.0,
     "min_disk_gib": 40.0,
+    "restore_disk_gib": 2.0,
     "require_low_ram_flags": True,
     "comfy_media_capable": False,
     "restore_requirements": {"ram_gib": 4.0, "commit_gib": 4.0, "vram_mib": 8000.0},
@@ -88,6 +89,7 @@ L4_PRESET_ENVELOPE: dict[str, Any] = {
     "min_ram_gib": 32.0,
     "min_vram_mib": 18000.0,
     "min_disk_gib": 80.0,
+    "restore_disk_gib": 4.0,
     "require_low_ram_flags": False,
     "comfy_media_capable": True,
     "restore_requirements": {"ram_gib": 6.0, "commit_gib": 6.0, "vram_mib": 10000.0},
@@ -275,6 +277,11 @@ class ColabProfile:
     @property
     def hardware_envelope(self) -> dict[str, Any]:
         return deepcopy(T4_PRESET_ENVELOPE if self.runtime_tier == "t4" else L4_PRESET_ENVELOPE)
+
+    @property
+    def operational_restore_disk_gib(self) -> float:
+        """Runtime local_dir disk headroom for Strata restore (distinct from fresh-install min_disk_gib)."""
+        return float(self.hardware_envelope["restore_disk_gib"])
 
     @classmethod
     def t4_preset(

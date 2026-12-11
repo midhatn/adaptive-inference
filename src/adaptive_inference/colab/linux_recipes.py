@@ -787,6 +787,8 @@ class _PosixStageRunner:
         clock: Callable[[], float] = time.monotonic,
         async_sleep: Callable[[float], Any] = asyncio.sleep,
         interrupt_grace_s: float = 2.0,
+        on_pgid_started: Callable[[int], None] | None = None,
+        on_pgid_finished: Callable[[int], None] | None = None,
     ) -> None:
         self._ops = posix_ops or PosixOps()
         self.job = PosixJob(job_name, ops=self._ops, cleanup_on_exit=False)
@@ -795,6 +797,9 @@ class _PosixStageRunner:
         self._clock = clock
         self._async_sleep = async_sleep
         self.interrupt_grace_s = float(interrupt_grace_s)
+        self._on_pgid_started = on_pgid_started
+        self._on_pgid_finished = on_pgid_finished
+        self._registered_pgids: set[int] = set()
         self.children: list[dict[str, Any]] = []
         self.termination_proofs: list[dict[str, Any]] = []
         self.interrupted_pgids: list[int] = []
@@ -857,6 +862,9 @@ class _PosixStageRunner:
             "pgid_terminated": False,
         }
         self.children.append(rec)
+        if self._on_pgid_started is not None:
+            self._on_pgid_started(handle.pgid)
+            self._registered_pgids.add(handle.pgid)
 
         try:
             while True:
@@ -892,6 +900,13 @@ class _PosixStageRunner:
                 handle.wait_pidfd(0.02)
                 await self._async_sleep(0.02)
         finally:
+            if (
+                handle.pgid in self._registered_pgids
+                and (rec["joined"] or not self._ops.list_pgid_pids(handle.pgid))
+            ):
+                self._registered_pgids.discard(handle.pgid)
+                if self._on_pgid_finished is not None:
+                    self._on_pgid_finished(handle.pgid)
             handle.close()
 
     async def close(self) -> dict[str, Any]:
@@ -908,6 +923,10 @@ class _PosixStageRunner:
                     self.children[idx]["joined"] = bool(handle_proof["exited"])
                     if self.children[idx]["exit_code"] is None:
                         self.children[idx]["exit_code"] = handle_proof["returncode"]
+            if self._on_pgid_finished is not None:
+                for pgid in list(self._registered_pgids):
+                    self._registered_pgids.discard(pgid)
+                    self._on_pgid_finished(pgid)
             self.closed = True
             return summary
         finally:
@@ -1022,6 +1041,8 @@ async def run_linux_cpp_recipe(
         env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(recipe.parallel_jobs)
         env["CTEST_PARALLEL_LEVEL"] = str(recipe.parallel_jobs)
         mem_bytes = recipe.job_memory_mib * _MIB if recipe.job_memory_mib is not None else None
+        register_pgid = getattr(controller, "register_active_tool_pgid", None)
+        unregister_pgid = getattr(controller, "unregister_active_tool_pgid", None)
         runner = _PosixStageRunner(
             job_name="colab-cpp-recipe",
             environment=env,
@@ -1030,6 +1051,8 @@ async def run_linux_cpp_recipe(
             clock=clock,
             async_sleep=async_sleep,
             interrupt_grace_s=interrupt_grace_s,
+            on_pgid_started=(lambda pgid, tok=grant.token, fn=register_pgid: fn(tok, pgid)) if callable(register_pgid) else None,
+            on_pgid_finished=(lambda pgid, tok=grant.token, fn=unregister_pgid: fn(tok, pgid)) if callable(unregister_pgid) else None,
         )
         for stage, command in recipe.commands():
             recipe.verify()
@@ -1153,6 +1176,8 @@ async def run_linux_video_recipe(
         grant = await controller.acquire_tool(recipe.requirements, timeout_s=max(0.01, deadline - float(clock())))
         receipt["grant_token"] = grant.token
         mem_bytes = recipe.job_memory_mib * _MIB if recipe.job_memory_mib is not None else None
+        register_pgid = getattr(controller, "register_active_tool_pgid", None)
+        unregister_pgid = getattr(controller, "unregister_active_tool_pgid", None)
         runner = _PosixStageRunner(
             job_name="colab-video-recipe",
             environment=dict(recipe.environment),
@@ -1161,6 +1186,8 @@ async def run_linux_video_recipe(
             clock=clock,
             async_sleep=async_sleep,
             interrupt_grace_s=interrupt_grace_s,
+            on_pgid_started=(lambda pgid, tok=grant.token, fn=register_pgid: fn(tok, pgid)) if callable(register_pgid) else None,
+            on_pgid_finished=(lambda pgid, tok=grant.token, fn=unregister_pgid: fn(tok, pgid)) if callable(unregister_pgid) else None,
         )
         for stage, command in recipe.commands():
             recipe.verify()

@@ -61,6 +61,56 @@ def _verify_t4_insufficient_media_refusal(available_ram_gib: float, available_vr
     return report
 
 
+def evaluate_t4_suite_report(report: dict[str, Any], *, platform: str = sys.platform) -> tuple[bool, list[str]]:
+    """Fail-closed evaluation of all T4 suite gates (hardware envelope, refusal, durability, soak)."""
+    failures: list[str] = []
+    stages = report.get("stages")
+    if not isinstance(stages, dict):
+        return False, ["missing_stages"]
+
+    dry_run = bool(report.get("dry_run", False))
+    preflight = stages.get("preflight")
+    if not isinstance(preflight, dict):
+        failures.append("preflight_missing")
+    else:
+        if preflight.get("nvml_error"):
+            failures.append(f"preflight_nvml_error:{preflight['nvml_error']}")
+        env = preflight.get("hardware_envelope")
+        if isinstance(env, dict):
+            if env.get("fits") is not True:
+                failures.append("preflight_hardware_envelope_failed")
+        elif not dry_run and platform.startswith("linux"):
+            failures.append("preflight_hardware_envelope_missing")
+
+    step0 = stages.get("media_preflight_step0")
+    if not isinstance(step0, dict) or step0.get("passed") is not True:
+        failures.append("media_preflight_step0_failed")
+
+    refusal = stages.get("t4_media_refusal")
+    if (
+        not isinstance(refusal, dict)
+        or refusal.get("fits") is not False
+        or refusal.get("waiting_reason") != "insufficient_resources"
+        or refusal.get("quant_downgrade_permitted") is not False
+    ):
+        failures.append("t4_media_refusal_failed")
+
+    durability = stages.get("durability_restart")
+    if (
+        not isinstance(durability, dict)
+        or durability.get("task_prompt_preserved") is not True
+        or durability.get("budget_tightened") is not True
+        or durability.get("snapshot_generation") != durability.get("restored_generation")
+    ):
+        failures.append("durability_restart_failed")
+
+    soak = stages.get("soak")
+    if not isinstance(soak, dict) or soak.get("passed") is not True:
+        failures.append("soak_failed")
+
+    return len(failures) == 0, failures
+
+
 async def run_t4_suite(args: argparse.Namespace) -> dict[str, Any]:
     started = time.monotonic()
     local_dir = args.local_dir.expanduser().resolve()
@@ -172,7 +222,9 @@ async def run_t4_suite(args: argparse.Namespace) -> dict[str, Any]:
     # Stage 5: Bounded M6 Soak
     report["stages"]["soak"] = await run_soak(cycles=3)
     report["elapsed_s"] = round(time.monotonic() - started, 4)
-    report["passed"] = True
+    passed, failures = evaluate_t4_suite_report(report)
+    report["passed"] = passed
+    report["failures"] = failures
     return report
 
 
@@ -195,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(rendered, encoding="utf-8")
         print(rendered, end="")
-        return 0
+        return 0 if report.get("passed") is True else 1
     except Exception as exc:
         print(f"run_t4_suite: {exc}", file=sys.stderr)
         return 2

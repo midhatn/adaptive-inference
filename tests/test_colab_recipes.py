@@ -527,6 +527,111 @@ class LinuxCppAndVideoRecipesTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(ts_res["qualified"])
             self.assertEqual(ts_res["attempts"], 2)
 
+    async def test_cpp_recipe_registers_and_unregisters_active_tool_pgids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ops_root = root / "ops"
+            ops_root.mkdir()
+            cmake = _make_dummy_exe(root, "cmake")
+            ctest = _make_dummy_exe(root, "ctest")
+            cxx = _make_dummy_exe(root, "g++")
+            settings = LinuxCompilerSettings(cmake=cmake, ctest=ctest, compiler=cxx, parallel_jobs=2)
+            spec = _make_cpp_task_spec()
+            op_id = "c" * 32
+            args = {"recipe_id": CPP_RECIPE_ID, "source": '#include <iostream>\nint main(){std::cout<<"23 units";}\n'}
+            recipe = prepare_linux_cpp_recipe(settings, spec=spec, args=args, operation_id=op_id, root=ops_root)
+
+            clock = [100.0]
+            stats = {}
+            pgids: dict[int, set[int]] = {}
+            seen_registered: list[tuple[str, int]] = []
+            seen_unregistered: list[tuple[str, int | None]] = []
+            active_during_stage: list[set[int]] = []
+
+            class _TrackingController(_FakeController):
+                def __init__(self, clock_fn):
+                    super().__init__(clock_fn=clock_fn)
+                    self._active: set[int] = set()
+
+                def register_active_tool_pgid(self, token: str, pgid: int) -> None:
+                    seen_registered.append((token, pgid))
+                    self._active.add(pgid)
+
+                def unregister_active_tool_pgid(self, token: str, pgid: int | None = None) -> None:
+                    seen_unregistered.append((token, pgid))
+                    if pgid is None:
+                        self._active.clear()
+                    else:
+                        self._active.discard(pgid)
+
+            controller = _TrackingController(clock_fn=lambda: clock[0])
+            spawned = [0]
+
+            def popen(cmd, **kwargs):
+                spawned[0] += 1
+                pid = 4100 + spawned[0]
+                proc = _FakeChild(pid)
+                stats[pid] = parse_proc_stat(_stat_line(pid, "tool", pgid=pid, starttime=9000 + pid))
+                pgids[pid] = {pid}
+                if cmd[0] == str(cmake.path) and "--build" in cmd:
+                    recipe.build.mkdir(parents=True, exist_ok=True)
+                    (recipe.build / "program").write_bytes(b"\x7fELFprogram")
+                elif cmd[0] == str(ctest.path):
+                    (recipe.build / "program.stdout").write_bytes(b"23 units")
+                    (recipe.build / "program.exit").write_bytes(b"0")
+                    (recipe.run / "tests.xml").write_text(
+                        f'<testsuite tests="1"><testcase name="{CPP_TEST_NAME}"/></testsuite>',
+                        encoding="utf-8",
+                    )
+                orig_poll = proc.poll
+                ticks = [0]
+
+                def staged_poll():
+                    ticks[0] += 1
+                    if ticks[0] == 1:
+                        active_during_stage.append(set(controller._active))
+                        return None
+                    pgids[pid].clear()
+                    proc.returncode = 0
+                    return orig_poll()
+
+                proc.poll = staged_poll  # type: ignore[method-assign]
+                return proc
+
+            ops = PosixOps(
+                is_linux=True,
+                popen=popen,
+                pidfd_open=lambda pid, flags: 500 + pid,
+                poll_pidfd=lambda fd, t: True,
+                close_fd=lambda fd: None,
+                killpg=lambda pgid, sig: None,
+                getpgid=lambda pid: stats[pid].pgid,
+                read_stat=lambda pid: stats[pid],
+                list_pgid_pids=lambda pgid: set(pgids.get(pgid, ())),
+                list_cgroup_pids=lambda rel: set(),
+                prctl=lambda o, a: 0,
+                monotonic=lambda: clock[0],
+                sleep=lambda dt: clock.__setitem__(0, clock[0] + dt),
+            )
+
+            async def _asleep(dt: float) -> None:
+                clock[0] += dt
+                await asyncio.sleep(0)
+
+            receipt = await run_linux_cpp_recipe(
+                controller,
+                recipe,
+                task_deadline=clock[0] + 60.0,
+                posix_ops=ops,
+                clock=lambda: clock[0],
+                async_sleep=_asleep,
+            )
+            self.assertEqual(receipt["status"], "passed")
+            self.assertEqual(seen_registered, [("grant-1", 4101), ("grant-1", 4102), ("grant-1", 4103)])
+            self.assertEqual(active_during_stage, [{4101}, {4102}, {4103}])
+            self.assertEqual(seen_unregistered, [("grant-1", 4101), ("grant-1", 4102), ("grant-1", 4103)])
+            self.assertEqual(controller._active, set())
+
 
 class ComfyCapacityAndAutonomousMediaValidationTests(unittest.TestCase):
     def test_t4_capacity_refusal_never_downgrades_quant_or_specs(self):

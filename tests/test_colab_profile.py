@@ -319,6 +319,24 @@ class WheelRecordVerificationTests(unittest.TestCase):
             self.assertEqual(env_res["runtime_tier"], "t4")
             self.assertIn("cmake", env_res["tools"])
 
+    def test_operational_restore_disk_gib_is_separated_from_fresh_install_min_disk_gib(self):
+        t4 = ColabProfile.t4_preset()
+        l4 = ColabProfile.l4_preset()
+        self.assertEqual(t4.hardware_envelope["min_disk_gib"], 40.0)
+        self.assertEqual(t4.operational_restore_disk_gib, 2.0)
+        self.assertEqual(l4.hardware_envelope["min_disk_gib"], 80.0)
+        self.assertEqual(l4.operational_restore_disk_gib, 4.0)
+        # Provisioning envelope check still enforces fresh-install min_disk_gib
+        low_disk = validate_hardware_envelope(
+            l4,
+            available_ram_gib=48.0,
+            total_vram_mib=23034.0,
+            available_disk_gib=25.0,
+            gpu_name="NVIDIA L4",
+        )
+        self.assertFalse(low_disk["fits"])
+        self.assertIn("disk_gib", low_disk["capacity_deficit"]["deficit"])
+
 
 if __name__ == "__main__":
     unittest.main()
