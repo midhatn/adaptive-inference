@@ -235,15 +235,28 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
         self.assertEqual(h3_gguf["2"]["class_type"], "CLIPLoaderGGUF")
 
     def test_vision_review_payload_defaults_to_full_budget_and_refuses_tiny_cap(self) -> None:
+        from adaptive_inference.adapters import prepare_request
+
         payload = live_colab_e2e.build_vision_review_payload(
-            model="iq3_s",
+            model="qwen3.8-flash-next-iq3_s",
             image_paths=[Path("ref.png"), Path("sheet.png")],
             embed_bytes=False,
         )
         self.assertEqual(payload["max_tokens"], REQUIRED_MAX_TOKENS)
         self.assertEqual(payload["reasoning_effort"], REQUIRED_REASONING_EFFORT)
-        self.assertEqual(payload["reasoning_budget_tokens"], REQUIRED_REASONING_BUDGET_TOKENS)
+        self.assertNotIn("reasoning_budget_tokens", payload)
         self.assertEqual(len(payload["messages"][0]["content"]), 3)
+        # Must pass untouched gateway adapters.prepare_request("llamacpp", ...) cleanly
+        prepared = prepare_request("llamacpp", payload)
+        self.assertEqual(prepared["max_tokens"], REQUIRED_MAX_TOKENS)
+
+        legacy_payload = live_colab_e2e.build_vision_review_payload(
+            model="iq3_s",
+            image_paths=[Path("ref.png"), Path("sheet.png")],
+            embed_bytes=False,
+            backend_kind="strata",
+        )
+        self.assertEqual(legacy_payload["reasoning_budget_tokens"], REQUIRED_REASONING_BUDGET_TOKENS)
 
         with self.assertRaisesRegex(ValueError, "truncating"):
             live_colab_e2e.build_vision_review_payload(
@@ -264,6 +277,7 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             plan = json.loads(buf.getvalue())
             self.assertEqual(plan["evidence_tier"], "dry_run_plan_only")
+            self.assertEqual(plan["backend_kind"], "llamacpp")
             self.assertEqual(plan["partition_role"], expected_role)
             self.assertEqual(plan["iq3_s_baseline"]["max_context"], REQUIRED_MAX_CONTEXT)
             self.assertEqual(plan["iq3_s_baseline"]["max_tokens"], REQUIRED_MAX_TOKENS)
@@ -311,6 +325,41 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
             self.assertNotIn("--mmap-experts", cfg_res["args"])
             self.assertNotIn("--vision", cfg_res["args"])
             self.assertNotIn("vision", cfg_res)
+
+    def test_setup_colab_builds_llamacpp_config_and_preset_for_t4_and_l4(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model_dir = root / "model"
+            llama_dir = root / "llama"
+            (llama_dir / "bin").mkdir(parents=True)
+            (llama_dir / "bin" / "llama-server").write_bytes(b"bin")
+            model_dir.mkdir()
+            (model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf").write_bytes(b"s1")
+            (model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf").write_bytes(b"s2")
+            (model_dir / "mmproj-Qwen3.8-Flash-Next-BF16.gguf").write_bytes(b"mm")
+
+            t4_spec = setup_colab.build_llamacpp_iq3s_config(
+                model_dir=model_dir,
+                llamacpp_dir=llama_dir,
+                preset_path=root / "t4.ini",
+                tier="t4",
+            )
+            self.assertEqual(t4_spec.load_mode, "mmap")
+            self.assertEqual(t4_spec.lazy_mode, "on")
+            self.assertEqual(t4_spec.cache_ram_mib, 0)
+            self.assertTrue(t4_spec.no_mmproj_offload)
+            self.assertIn("mmproj-offload = false", t4_spec.render_preset_ini())
+
+            l4_spec = setup_colab.build_llamacpp_iq3s_config(
+                model_dir=model_dir,
+                llamacpp_dir=llama_dir,
+                preset_path=root / "l4.ini",
+                tier="l4",
+                tensor_split="1,1",
+            )
+            self.assertEqual(l4_spec.load_mode, "auto")
+            self.assertEqual(l4_spec.lazy_mode, "auto")
+            self.assertEqual(l4_spec.tensor_split, "1,1")
 
     def test_contention_workloads_background_url_and_nvenc_env(self) -> None:
         self.assertEqual(

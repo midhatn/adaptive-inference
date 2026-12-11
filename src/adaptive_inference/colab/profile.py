@@ -29,8 +29,11 @@ from adaptive_inference.config import Config
 from adaptive_inference.handoff import ToolRequirements
 
 COLAB_PROFILE_SCHEMA = "adaptive.colab.linux-agent.v1"
+DEFAULT_BACKEND_KIND = "llamacpp"
+SUPPORTED_BACKEND_KINDS: frozenset[str] = frozenset({"llamacpp", "strata"})
 IQ3S_CHECKPOINT_REPO = "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
 IQ3S_QUANTIZATION = "IQ3_S"
+LLAMACPP_TARGET_VERSION = "b13171"
 STRATA_TARGET_VERSION = "0.2.29"
 HERMES_TARGET_VERSION = "0.23.6"
 COMFYUI_TARGET_VERSION = "0.47.4"
@@ -39,7 +42,10 @@ REQUIRED_MAX_CONTEXT = 65536
 REQUIRED_MAX_TOKENS = 10923
 REQUIRED_REASONING_EFFORT = "high"
 REQUIRED_REASONING_BUDGET_TOKENS = 8192
+REQUIRED_KV_CACHE_TYPE = "q8_0"
 REQUIRED_PLE_IO = "direct"
+DEFAULT_T4_MOE_CACHE_MIB = 6144
+DEFAULT_L4_MOE_CACHE_MIB = 12288
 
 REQUIRED_DEPENDENCY_PINS: dict[str, str] = {
     "aiohttp": "3.14.5",
@@ -58,6 +64,7 @@ REQUIRED_COLAB_WHEEL_MODULES: frozenset[str] = frozenset(
         "colab/posix_process.py",
         "colab/nvml_linux.py",
         "colab/boot_state.py",
+        "colab/llamacpp_adapter.py",
         "colab/strata_adapter.py",
         "colab/linux_activity.py",
         "colab/colab_host.py",
@@ -79,6 +86,11 @@ T4_PRESET_ENVELOPE: dict[str, Any] = {
     "restore_disk_gib": 2.0,
     "require_low_ram_flags": True,
     "comfy_media_capable": False,
+    "default_load_mode": "mmap",
+    "default_lazy_mode": "on",
+    "default_cache_ram_mib": 0,
+    "default_moe_cache_mib": DEFAULT_T4_MOE_CACHE_MIB,
+    "default_moe_cache_cpu_share": 0.0,
     "restore_requirements": {"ram_gib": 4.0, "commit_gib": 4.0, "vram_mib": 8000.0},
 }
 
@@ -92,6 +104,11 @@ L4_PRESET_ENVELOPE: dict[str, Any] = {
     "restore_disk_gib": 4.0,
     "require_low_ram_flags": False,
     "comfy_media_capable": True,
+    "default_load_mode": "auto",
+    "default_lazy_mode": "auto",
+    "default_cache_ram_mib": 0,
+    "default_moe_cache_mib": DEFAULT_L4_MOE_CACHE_MIB,
+    "default_moe_cache_cpu_share": 0.0,
     "restore_requirements": {"ram_gib": 6.0, "commit_gib": 6.0, "vram_mib": 10000.0},
 }
 
@@ -176,6 +193,10 @@ class ColabProfile:
     local_state_dir: Path
     gateway: Config
     persist_dir: Path | None = None
+    backend_kind: str = DEFAULT_BACKEND_KIND
+    llamacpp_dir: Path = Path("/content/llama.cpp")
+    llamacpp_version: str = LLAMACPP_TARGET_VERSION
+    backend_port: int = 18098
     strata_port: int = 18098
     host_python: Path = Path("/content/ai_venv/bin/python")
     worker_python: Path = Path("/content/hermes-agent/.venv/bin/python")
@@ -189,9 +210,18 @@ class ColabProfile:
     max_tokens: int = REQUIRED_MAX_TOKENS
     reasoning_effort: str = REQUIRED_REASONING_EFFORT
     reasoning_budget_tokens: int = REQUIRED_REASONING_BUDGET_TOKENS
+    kv_cache_type: str = REQUIRED_KV_CACHE_TYPE
+    load_mode: str = "mmap"
+    lazy_mode: str = "on"
+    cache_ram_mib: int = 0
+    moe_cache_mib: int = DEFAULT_T4_MOE_CACHE_MIB
+    moe_cache_cpu_share: float = 0.0
+    no_mmproj_offload: bool = True
+    split_mode: str = "layer"
+    tensor_split: str | None = None
     experimental_speed_projection: bool = False
     ple_io: str = REQUIRED_PLE_IO
-    vram_elastic: bool = True
+    vram_elastic: bool = False
     require_regular_wheel: bool = True
     tool_pins: dict[str, ToolBinaryPin] = field(default_factory=dict)
     restore_requirements: ToolRequirements = ToolRequirements(ram_gib=4.0, commit_gib=4.0, vram_mib=8000.0)
@@ -203,8 +233,10 @@ class ColabProfile:
     def validate(self) -> None:
         if self.runtime_tier not in ("t4", "l4"):
             raise ColabProfileError(f"Unsupported runtime_tier {self.runtime_tier!r}; expected 't4' or 'l4'")
-        if self.strata_version != STRATA_TARGET_VERSION:
-            raise ColabProfileError(f"strata_version must be {STRATA_TARGET_VERSION!r}")
+        if self.backend_kind not in SUPPORTED_BACKEND_KINDS:
+            raise ColabProfileError(
+                f"Unsupported backend_kind {self.backend_kind!r}; expected one of {sorted(SUPPORTED_BACKEND_KINDS)}"
+            )
         if self.hermes_version != HERMES_TARGET_VERSION:
             raise ColabProfileError(f"hermes_version must be {HERMES_TARGET_VERSION!r}")
         if self.comfyui_version != COMFYUI_TARGET_VERSION:
@@ -228,10 +260,50 @@ class ColabProfile:
             )
         if self.experimental_speed_projection is not False:
             raise ColabProfileError("experimental_speed_projection must remain False")
-        if self.ple_io != REQUIRED_PLE_IO:
-            raise ColabProfileError(f"ple_io must remain {REQUIRED_PLE_IO!r}")
+
+        if self.backend_kind == "llamacpp":
+            if self.llamacpp_version != LLAMACPP_TARGET_VERSION:
+                raise ColabProfileError(f"llamacpp_version must be {LLAMACPP_TARGET_VERSION!r}")
+            if self.kv_cache_type != REQUIRED_KV_CACHE_TYPE:
+                raise ColabProfileError(f"kv_cache_type must remain {REQUIRED_KV_CACHE_TYPE!r}")
+            if self.load_mode == "dio":
+                raise ColabProfileError("load_mode='dio' is forbidden (breaks moe_cache_reader O_DIRECT)")
+            if self.load_mode not in ("mmap", "auto"):
+                raise ColabProfileError(f"load_mode must be 'mmap' or 'auto', got {self.load_mode!r}")
+            if self.runtime_tier == "t4" and self.load_mode != "mmap":
+                raise ColabProfileError(f"T4 profile requires load_mode='mmap', got {self.load_mode!r}")
+            if self.lazy_mode not in ("on", "auto"):
+                raise ColabProfileError(f"lazy_mode must be 'on' or 'auto', got {self.lazy_mode!r}")
+            if self.runtime_tier == "t4" and self.lazy_mode != "on":
+                raise ColabProfileError(f"T4 profile requires lazy_mode='on', got {self.lazy_mode!r}")
+            if type(self.cache_ram_mib) is not int or self.cache_ram_mib < 0:
+                raise ColabProfileError(f"cache_ram_mib must be an integer >= 0, got {self.cache_ram_mib!r}")
+            if self.runtime_tier == "t4" and self.cache_ram_mib != 0:
+                raise ColabProfileError(f"T4 profile requires cache_ram_mib=0, got {self.cache_ram_mib!r}")
+            if type(self.moe_cache_mib) is not int or self.moe_cache_mib < 0:
+                raise ColabProfileError(f"moe_cache_mib must be an integer >= 0, got {self.moe_cache_mib!r}")
+            if (
+                not isinstance(self.moe_cache_cpu_share, (int, float))
+                or isinstance(self.moe_cache_cpu_share, bool)
+                or not 0.0 <= float(self.moe_cache_cpu_share) <= 1.0
+            ):
+                raise ColabProfileError(f"moe_cache_cpu_share must be in [0.0, 1.0], got {self.moe_cache_cpu_share!r}")
+            if self.runtime_tier == "t4" and float(self.moe_cache_cpu_share) != 0.0:
+                raise ColabProfileError(f"T4 profile requires moe_cache_cpu_share=0.0, got {self.moe_cache_cpu_share!r}")
+            if self.no_mmproj_offload is not True:
+                raise ColabProfileError("no_mmproj_offload must remain True (vision projector stays on CPU)")
+            if self.vram_elastic is not False:
+                raise ColabProfileError("llamacpp backend does not support Tier-1 vram_elastic; must be False")
+            if self.split_mode not in ("none", "layer", "row", "tensor"):
+                raise ColabProfileError(f"Unsupported split_mode {self.split_mode!r}")
+        else:
+            if self.strata_version != STRATA_TARGET_VERSION:
+                raise ColabProfileError(f"strata_version must be {STRATA_TARGET_VERSION!r}")
+            if self.ple_io != REQUIRED_PLE_IO:
+                raise ColabProfileError(f"ple_io must remain {REQUIRED_PLE_IO!r}")
 
         for p, label in (
+            (self.llamacpp_dir, "llamacpp_dir"),
             (self.strata_dir, "strata_dir"),
             (self.model_dir, "model_dir"),
             (self.pack_dir, "pack_dir"),
@@ -248,17 +320,20 @@ class ColabProfile:
         if not isinstance(self.gateway, Config):
             raise ColabProfileError("gateway must be a validated Config instance")
         self.gateway.validate()
-        if self.gateway.backend_kind != "strata":
-            raise ColabProfileError("ColabProfile requires gateway backend_kind='strata'")
+        if self.gateway.backend_kind != self.backend_kind:
+            raise ColabProfileError(
+                f"ColabProfile backend_kind={self.backend_kind!r} disagrees with gateway.backend_kind={self.gateway.backend_kind!r}"
+            )
         parsed_backend = urlsplit(self.gateway.backend_url)
+        effective_port = self.backend_port if self.backend_kind == "llamacpp" else self.strata_port
         if (
             self.gateway.host != "127.0.0.1"
             or parsed_backend.hostname != "127.0.0.1"
-            or parsed_backend.port != self.strata_port
-            or self.gateway.port == self.strata_port
+            or parsed_backend.port != effective_port
+            or self.gateway.port == effective_port
         ):
             raise ColabProfileError(
-                f"Gateway must bind loopback 127.0.0.1 != Strata port {self.strata_port} and target 127.0.0.1:{self.strata_port}"
+                f"Gateway must bind loopback 127.0.0.1 != backend port {effective_port} and target 127.0.0.1:{effective_port}"
             )
         if not isinstance(self.restore_requirements, ToolRequirements):
             raise ColabProfileError("restore_requirements must be ToolRequirements")
@@ -287,6 +362,8 @@ class ColabProfile:
     def t4_preset(
         cls,
         *,
+        backend_kind: str = DEFAULT_BACKEND_KIND,
+        llamacpp_dir: Path | str = "/content/llama.cpp",
         strata_dir: Path | str = "/content/strata",
         model_dir: Path | str = "/content/models/iq3_s",
         pack_dir: Path | str = "/content/packs/iq3_s",
@@ -296,11 +373,21 @@ class ColabProfile:
         worker_python: Path | str = "/content/hermes-agent/.venv/bin/python",
         hermes_source_dir: Path | str = "/content/hermes-agent",
         gateway_port: int = 18100,
+        backend_port: int | None = None,
         strata_port: int = 18098,
+        moe_cache_mib: int | None = None,
+        moe_cache_cpu_share: float | None = None,
+        load_mode: str | None = None,
+        lazy_mode: str | None = None,
+        cache_ram_mib: int | None = None,
+        split_mode: str = "layer",
+        tensor_split: str | None = None,
         tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None = None,
     ) -> ColabProfile:
         return cls._build_preset(
             runtime_tier="t4",
+            backend_kind=backend_kind,
+            llamacpp_dir=llamacpp_dir,
             strata_dir=strata_dir,
             model_dir=model_dir,
             pack_dir=pack_dir,
@@ -310,7 +397,15 @@ class ColabProfile:
             worker_python=worker_python,
             hermes_source_dir=hermes_source_dir,
             gateway_port=gateway_port,
+            backend_port=backend_port,
             strata_port=strata_port,
+            moe_cache_mib=moe_cache_mib,
+            moe_cache_cpu_share=moe_cache_cpu_share,
+            load_mode=load_mode,
+            lazy_mode=lazy_mode,
+            cache_ram_mib=cache_ram_mib,
+            split_mode=split_mode,
+            tensor_split=tensor_split,
             tool_pins=tool_pins,
         )
 
@@ -318,6 +413,8 @@ class ColabProfile:
     def l4_preset(
         cls,
         *,
+        backend_kind: str = DEFAULT_BACKEND_KIND,
+        llamacpp_dir: Path | str = "/content/llama.cpp",
         strata_dir: Path | str = "/content/strata",
         model_dir: Path | str = "/content/models/iq3_s",
         pack_dir: Path | str = "/content/packs/iq3_s",
@@ -327,11 +424,21 @@ class ColabProfile:
         worker_python: Path | str = "/content/hermes-agent/.venv/bin/python",
         hermes_source_dir: Path | str = "/content/hermes-agent",
         gateway_port: int = 18100,
+        backend_port: int | None = None,
         strata_port: int = 18098,
+        moe_cache_mib: int | None = None,
+        moe_cache_cpu_share: float | None = None,
+        load_mode: str | None = None,
+        lazy_mode: str | None = None,
+        cache_ram_mib: int | None = None,
+        split_mode: str = "layer",
+        tensor_split: str | None = None,
         tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None = None,
     ) -> ColabProfile:
         return cls._build_preset(
             runtime_tier="l4",
+            backend_kind=backend_kind,
+            llamacpp_dir=llamacpp_dir,
             strata_dir=strata_dir,
             model_dir=model_dir,
             pack_dir=pack_dir,
@@ -341,7 +448,15 @@ class ColabProfile:
             worker_python=worker_python,
             hermes_source_dir=hermes_source_dir,
             gateway_port=gateway_port,
+            backend_port=backend_port,
             strata_port=strata_port,
+            moe_cache_mib=moe_cache_mib,
+            moe_cache_cpu_share=moe_cache_cpu_share,
+            load_mode=load_mode,
+            lazy_mode=lazy_mode,
+            cache_ram_mib=cache_ram_mib,
+            split_mode=split_mode,
+            tensor_split=tensor_split,
             tool_pins=tool_pins,
         )
 
@@ -350,6 +465,8 @@ class ColabProfile:
         cls,
         *,
         runtime_tier: str,
+        backend_kind: str,
+        llamacpp_dir: Path | str,
         strata_dir: Path | str,
         model_dir: Path | str,
         pack_dir: Path | str,
@@ -359,11 +476,20 @@ class ColabProfile:
         worker_python: Path | str,
         hermes_source_dir: Path | str,
         gateway_port: int,
+        backend_port: int | None,
         strata_port: int,
+        moe_cache_mib: int | None,
+        moe_cache_cpu_share: float | None,
+        load_mode: str | None,
+        lazy_mode: str | None,
+        cache_ram_mib: int | None,
+        split_mode: str,
+        tensor_split: str | None,
         tool_pins: Mapping[str, ToolBinaryPin | Mapping[str, str]] | None,
     ) -> ColabProfile:
         env_spec = T4_PRESET_ENVELOPE if runtime_tier == "t4" else L4_PRESET_ENVELOPE
         rr = env_spec["restore_requirements"]
+        resolved_port = int(strata_port if backend_port is None else backend_port)
         parsed_pins: dict[str, ToolBinaryPin] = {}
         if tool_pins:
             for k, v in tool_pins.items():
@@ -378,12 +504,18 @@ class ColabProfile:
         gw = Config(
             host="127.0.0.1",
             port=gateway_port,
-            backend_kind="strata",
-            backend_url=f"http://127.0.0.1:{strata_port}/v1",
-            backend_revision=f"strata-{STRATA_TARGET_VERSION}",
+            backend_kind=backend_kind,
+            backend_url=f"http://127.0.0.1:{resolved_port}/v1",
+            backend_revision=(
+                f"llamacpp-{LLAMACPP_TARGET_VERSION}"
+                if backend_kind == "llamacpp"
+                else f"strata-{STRATA_TARGET_VERSION}"
+            ),
         )
         return cls(
             runtime_tier=runtime_tier,
+            backend_kind=backend_kind,
+            llamacpp_dir=_validate_abs_path(llamacpp_dir, "llamacpp_dir"),
             strata_dir=_validate_abs_path(strata_dir, "strata_dir"),
             model_dir=_validate_abs_path(model_dir, "model_dir"),
             pack_dir=_validate_abs_path(pack_dir, "pack_dir"),
@@ -393,7 +525,19 @@ class ColabProfile:
             worker_python=_validate_abs_path(worker_python, "worker_python"),
             hermes_source_dir=_validate_abs_path(hermes_source_dir, "hermes_source_dir"),
             gateway=gw,
-            strata_port=strata_port,
+            backend_port=resolved_port,
+            strata_port=resolved_port,
+            load_mode=str(env_spec["default_load_mode"] if load_mode is None else load_mode),
+            lazy_mode=str(env_spec["default_lazy_mode"] if lazy_mode is None else lazy_mode),
+            cache_ram_mib=int(env_spec["default_cache_ram_mib"] if cache_ram_mib is None else cache_ram_mib),
+            moe_cache_mib=int(env_spec["default_moe_cache_mib"] if moe_cache_mib is None else moe_cache_mib),
+            moe_cache_cpu_share=float(
+                env_spec["default_moe_cache_cpu_share"] if moe_cache_cpu_share is None else moe_cache_cpu_share
+            ),
+            no_mmproj_offload=True,
+            split_mode=split_mode,
+            tensor_split=tensor_split,
+            vram_elastic=(backend_kind == "strata"),
             tool_pins=parsed_pins,
             restore_requirements=ToolRequirements(**rr),
         )
@@ -438,18 +582,26 @@ class ColabProfile:
             raise ColabProfileError("Invalid restore_requirements")
 
         persist_raw = data.get("persist_dir")
+        tier = str(data.get("runtime_tier"))
+        env_spec = T4_PRESET_ENVELOPE if tier == "t4" else L4_PRESET_ENVELOPE
+        backend_kind = str(data.get("backend_kind", gateway.backend_kind))
+        resolved_port = int(data.get("backend_port", data.get("strata_port", 18098)))
         return cls(
-            runtime_tier=str(data.get("runtime_tier")),
-            strata_dir=_validate_abs_path(data.get("strata_dir"), "strata_dir"),
+            runtime_tier=tier,
+            backend_kind=backend_kind,
+            llamacpp_dir=_validate_abs_path(data.get("llamacpp_dir", "/content/llama.cpp"), "llamacpp_dir"),
+            llamacpp_version=str(data.get("llamacpp_version", LLAMACPP_TARGET_VERSION)),
+            strata_dir=_validate_abs_path(data.get("strata_dir", "/content/strata"), "strata_dir"),
             model_dir=_validate_abs_path(data.get("model_dir"), "model_dir"),
-            pack_dir=_validate_abs_path(data.get("pack_dir"), "pack_dir"),
+            pack_dir=_validate_abs_path(data.get("pack_dir", "/content/packs/iq3_s"), "pack_dir"),
             local_state_dir=_validate_abs_path(data.get("local_state_dir"), "local_state_dir"),
             persist_dir=_validate_abs_path(persist_raw, "persist_dir") if persist_raw is not None else None,
             host_python=_validate_abs_path(data.get("host_python", "/content/ai_venv/bin/python"), "host_python"),
             worker_python=_validate_abs_path(data.get("worker_python", "/content/hermes-agent/.venv/bin/python"), "worker_python"),
             hermes_source_dir=_validate_abs_path(data.get("hermes_source_dir", "/content/hermes-agent"), "hermes_source_dir"),
             gateway=gateway,
-            strata_port=int(data.get("strata_port", 18098)),
+            backend_port=resolved_port,
+            strata_port=int(data.get("strata_port", resolved_port)),
             strata_version=str(data.get("strata_version", STRATA_TARGET_VERSION)),
             hermes_version=str(data.get("hermes_version", HERMES_TARGET_VERSION)),
             comfyui_version=str(data.get("comfyui_version", COMFYUI_TARGET_VERSION)),
@@ -461,9 +613,18 @@ class ColabProfile:
             reasoning_budget_tokens=data.get(
                 "reasoning_budget_tokens", REQUIRED_REASONING_BUDGET_TOKENS
             ),
+            kv_cache_type=str(data.get("kv_cache_type", REQUIRED_KV_CACHE_TYPE)),
+            load_mode=str(data.get("load_mode", env_spec["default_load_mode"])),
+            lazy_mode=str(data.get("lazy_mode", env_spec["default_lazy_mode"])),
+            cache_ram_mib=data.get("cache_ram_mib", env_spec["default_cache_ram_mib"]),
+            moe_cache_mib=data.get("moe_cache_mib", env_spec["default_moe_cache_mib"]),
+            moe_cache_cpu_share=data.get("moe_cache_cpu_share", env_spec["default_moe_cache_cpu_share"]),
+            no_mmproj_offload=bool(data.get("no_mmproj_offload", True)),
+            split_mode=str(data.get("split_mode", "layer")),
+            tensor_split=str(data["tensor_split"]) if data.get("tensor_split") else None,
             experimental_speed_projection=data.get("experimental_speed_projection", False),
             ple_io=data.get("ple_io", REQUIRED_PLE_IO),
-            vram_elastic=bool(data.get("vram_elastic", True)),
+            vram_elastic=bool(data.get("vram_elastic", backend_kind == "strata")),
             require_regular_wheel=bool(data.get("require_regular_wheel", True)),
             tool_pins=tool_pins,
             restore_requirements=rr_obj,
@@ -478,6 +639,9 @@ class ColabProfile:
         return {
             "schema": COLAB_PROFILE_SCHEMA,
             "runtime_tier": self.runtime_tier,
+            "backend_kind": self.backend_kind,
+            "llamacpp_dir": str(self.llamacpp_dir),
+            "llamacpp_version": self.llamacpp_version,
             "strata_dir": str(self.strata_dir),
             "model_dir": str(self.model_dir),
             "pack_dir": str(self.pack_dir),
@@ -486,6 +650,7 @@ class ColabProfile:
             "host_python": str(self.host_python),
             "worker_python": str(self.worker_python),
             "hermes_source_dir": str(self.hermes_source_dir),
+            "backend_port": self.backend_port,
             "strata_port": self.strata_port,
             "strata_version": self.strata_version,
             "hermes_version": self.hermes_version,
@@ -496,6 +661,15 @@ class ColabProfile:
             "max_tokens": self.max_tokens,
             "reasoning_effort": self.reasoning_effort,
             "reasoning_budget_tokens": self.reasoning_budget_tokens,
+            "kv_cache_type": self.kv_cache_type,
+            "load_mode": self.load_mode,
+            "lazy_mode": self.lazy_mode,
+            "cache_ram_mib": self.cache_ram_mib,
+            "moe_cache_mib": self.moe_cache_mib,
+            "moe_cache_cpu_share": self.moe_cache_cpu_share,
+            "no_mmproj_offload": self.no_mmproj_offload,
+            "split_mode": self.split_mode,
+            "tensor_split": self.tensor_split,
             "experimental_speed_projection": self.experimental_speed_projection,
             "ple_io": self.ple_io,
             "vram_elastic": self.vram_elastic,
@@ -756,11 +930,17 @@ __all__ = [
     "REQUIRED_COLAB_WHEEL_MODULES",
     "REQUIRED_DEPENDENCY_PINS",
     "REQUIRED_MAX_CONTEXT",
+    "DEFAULT_BACKEND_KIND",
+    "DEFAULT_L4_MOE_CACHE_MIB",
+    "DEFAULT_T4_MOE_CACHE_MIB",
+    "LLAMACPP_TARGET_VERSION",
+    "REQUIRED_KV_CACHE_TYPE",
     "REQUIRED_MAX_TOKENS",
     "REQUIRED_PLE_IO",
     "REQUIRED_REASONING_BUDGET_TOKENS",
     "REQUIRED_REASONING_EFFORT",
     "STRATA_TARGET_VERSION",
+    "SUPPORTED_BACKEND_KINDS",
     "T4_PRESET_ENVELOPE",
     "ToolBinaryPin",
     "WheelVerificationError",

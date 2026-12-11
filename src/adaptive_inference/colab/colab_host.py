@@ -50,6 +50,11 @@ from adaptive_inference.colab.posix_process import (
     is_port_free,
     list_pgid_pids,
 )
+from adaptive_inference.colab.llamacpp_adapter import (
+    DEFAULT_LLAMACPP_HOST,
+    DEFAULT_LLAMACPP_PORT,
+    LlamaCppLinuxAdapter,
+)
 from adaptive_inference.colab.strata_adapter import (
     DEFAULT_STRATA_HOST,
     DEFAULT_STRATA_PORT,
@@ -70,6 +75,7 @@ from adaptive_inference.task_store import ReconciliationRequired, TaskStore
 
 _GIB = 1024 * 1024 * 1024
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
+SUPPORTED_COLAB_BACKENDS: frozenset[str] = frozenset({"llamacpp", "strata"})
 
 
 def _validate_loopback_host(host: Any) -> str:
@@ -438,8 +444,10 @@ class ColabHost:
         unix_site_factory: Callable[..., Any] | None = None,
     ) -> None:
         gateway_config.validate()
-        if gateway_config.backend_kind != "strata":
-            raise ValueError("ColabHost requires gateway backend_kind='strata'")
+        if gateway_config.backend_kind not in SUPPORTED_COLAB_BACKENDS:
+            raise ValueError(
+                f"ColabHost requires gateway backend_kind in {sorted(SUPPORTED_COLAB_BACKENDS)}, got {gateway_config.backend_kind!r}"
+            )
         self.config = gateway_config
         self.local_dir = Path(local_dir).expanduser().resolve()
         self.persist_dir = Path(persist_dir).expanduser().resolve() if persist_dir is not None else None
@@ -492,7 +500,8 @@ class ColabHost:
         if runtime_timing:
             self.controller.on_verified_owner = self.gateway.activate_runtime
         self.controller.bind_scheduler(self.gateway.scheduler)
-        self.adapter.bind_scheduler_probe(self.gateway.scheduler.status)
+        if callable(getattr(self.adapter, "bind_scheduler_probe", None)):
+            self.adapter.bind_scheduler_probe(self.gateway.scheduler.status)
         self._install_background_priority_gate()
 
         self.control_app: web.Application | None = None
@@ -567,8 +576,8 @@ class ColabHost:
 
     def _backend_host_port(self) -> tuple[str, int]:
         parsed = urlsplit(self.config.backend_url)
-        host = parsed.hostname or DEFAULT_STRATA_HOST
-        port = parsed.port or DEFAULT_STRATA_PORT
+        host = parsed.hostname or DEFAULT_LLAMACPP_HOST
+        port = parsed.port or DEFAULT_LLAMACPP_PORT
         return host, port
 
     def _observe_boot(self) -> dict[str, Any]:

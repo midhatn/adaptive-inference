@@ -102,7 +102,7 @@ async def run_soak(
         demand=DemandRegistry([]),
         restore_requirements=ToolRequirements(ram_gib=4.0, commit_gib=4.0, vram_mib=2048.0),
     )
-    app = create_app(Config(backend_kind="strata"), capacity=controller)
+    app = create_app(Config(backend_kind="llamacpp"), capacity=controller)
     controller.bind_scheduler(app[GATEWAY].scheduler)
     await controller.initialize(parked=True)
 

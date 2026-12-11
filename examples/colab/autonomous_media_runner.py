@@ -47,14 +47,17 @@ from adaptive_inference.colab.linux_recipes import (
     validate_media_output,
 )
 from adaptive_inference.colab.nvml_linux import LinuxNvmlReader, NvmlUnavailableError
+from adaptive_inference.colab.llamacpp_adapter import read_container_memory
 from adaptive_inference.colab.profile import (
+    DEFAULT_BACKEND_KIND,
+    LLAMACPP_TARGET_VERSION,
+    REQUIRED_KV_CACHE_TYPE,
     REQUIRED_MAX_CONTEXT,
     REQUIRED_MAX_TOKENS,
     REQUIRED_REASONING_BUDGET_TOKENS,
     REQUIRED_REASONING_EFFORT,
     STRATA_TARGET_VERSION,
 )
-from adaptive_inference.colab.strata_adapter import read_container_memory
 
 DEFAULT_IMAGE_BUNDLE_BYTES = 16 * 1024 * 1024 * 1024
 DEFAULT_VIDEO_BUNDLE_BYTES = 32 * 1024 * 1024 * 1024
@@ -215,7 +218,9 @@ def run_step0_preflight(
     return {
         "step": "step0_preflight",
         "version_lock": {
-            "strata": STRATA_TARGET_VERSION,
+            "backend_kind": DEFAULT_BACKEND_KIND,
+            "llamacpp": LLAMACPP_TARGET_VERSION,
+            "strata_legacy": STRATA_TARGET_VERSION,
             "hermes": HERMES_TARGET_VERSION,
             "comfyui": COMFYUI_TARGET_VERSION,
             "llm_model": EXPECTED_IQ3S_MODEL,
@@ -295,8 +300,9 @@ def run_step1_individual_tuning(
         "step": "step1_individual_tuning",
         "observed_resources": res,
         "engines": {
-            "strata_iq3_s": {
-                "version": STRATA_TARGET_VERSION,
+            "llamacpp_iq3_s": {
+                "version": LLAMACPP_TARGET_VERSION,
+                "kv_cache_type": REQUIRED_KV_CACHE_TYPE,
                 "max_context": REQUIRED_MAX_CONTEXT,
                 "max_tokens": REQUIRED_MAX_TOKENS,
                 "reasoning_effort": REQUIRED_REASONING_EFFORT,
@@ -323,7 +329,7 @@ def run_step2_co_optimized_baseline(step1_report: dict[str, Any]) -> dict[str, A
         "step": "step2_co_optimized_baseline",
         "evidence_tier": "component_and_simulated",
         "adaptive_controller_present": False,
-        "orchestration": "native_strata_stop_comfy_restart",
+        "orchestration": "native_llamacpp_unload_comfy_reload",
         "feasible_on_observed_hardware": feasible,
         "waiting_reason": None if feasible else "insufficient_resources",
         "quant_downgrade_attempted": False,

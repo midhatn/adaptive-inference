@@ -11,8 +11,8 @@
       "source": "src/adaptive_inference/colab/boot_state.py"
     },
     "colab/colab_host.py": {
-      "ast_sha256": "e2a2866c53a8218849c0a92ad71ebbdb52b1ed65aa51261d7c618ef1dbf4285e",
-      "sha256": "47505cb0ec21b67f51b79f971abcc5b5bb65f1e49e53c48653e4644a91b55da5",
+      "ast_sha256": "ba92f0a9658bdebe9a5e03a42f4d60bd51be32c47cf9a4e5a5df22b1770cbb1a",
+      "sha256": "04e5ba79d286d497feaf92954e980799a94dd8ffcd85d59741a56530e34658b0",
       "source": "src/adaptive_inference/colab/colab_host.py"
     },
     "colab/hermes_bridge.py": {
@@ -30,6 +30,11 @@
       "sha256": "c16cd6474de0dbce340c0a3bc8ba230145b7275452bfb91d3ded520d7dfbaee5",
       "source": "src/adaptive_inference/colab/linux_recipes.py"
     },
+    "colab/llamacpp_adapter.py": {
+      "ast_sha256": "1848c32a09dec2b3f4bf53a55e2cd6cbe0bf53d2e2a36a53443c5c782c1c5631",
+      "sha256": "1ccb5f9d8fdfbda584ee2ad3d84d5794b4c108daaca22d7f1811969d9097f606",
+      "source": "src/adaptive_inference/colab/llamacpp_adapter.py"
+    },
     "colab/nvml_linux.py": {
       "ast_sha256": "b8da995cf4a2d4d9ed38b82025e8fce97f4c69a795a6006d82247ebec0f92aa3",
       "sha256": "ef964b1031595d3c3dffa70efac29ca0b5dbdfba7d24556b6e601f50f443cf28",
@@ -41,8 +46,8 @@
       "source": "src/adaptive_inference/colab/posix_process.py"
     },
     "colab/profile.py": {
-      "ast_sha256": "45acb85b1ffff4eff5edab8a01b1b4be4749beda5cfc1476180b5fbaa715b348",
-      "sha256": "93bfc3743d3500ef9a619c2ff1b848e18bcaba10a4083093f4e86c1cf32baff4",
+      "ast_sha256": "a355a0bd0e1ddf7559457f4615b040e69f90b34ecfcfaff59a9b69a98176b1b5",
+      "sha256": "1817d5c8037d7ec7c8d2997354b225db161f84508ced7942ea064c041f06be62",
       "source": "src/adaptive_inference/colab/profile.py"
     },
     "colab/strata_adapter.py": {
@@ -135,8 +140,8 @@
       "predecessor_ast_sha256": "04bf89298b6d4871412fe549e2f1b57e5542a06779c59524d3cffe772c380e30",
       "predecessor_sha256": "a13d6c2c52445884f2ee9897eb7fadb75188339be4472db98bd760c18bce5ecf",
       "predecessor_source": "provenance/colab-linux-runtime/predecessor/src/adaptive_inference/cli.py",
-      "successor_ast_sha256": "11c7ff32993485b77d74f8d1633a890d3a9b6ec36724b76ff23142d9438cadf6",
-      "successor_sha256": "0456f56086599de1be6bd8e95bdace8e317c47a98b46801b7259e00e942a78b0"
+      "successor_ast_sha256": "2fae47048469262e0b5a91e10f6aa5d82a3d62af72f82642b0644ce6a3a7a911",
+      "successor_sha256": "f6a244283caadbc486dd149a2ec0093ec8352baa4210e3a3f2473c1dc06179fd"
     },
     "tests/continuation_timeout_lineage.py": {
       "predecessor_ast_sha256": "b181eac994afa1c43ea8e5728d00a8ba8bf8a6b3e92d99327aee68234c608132",

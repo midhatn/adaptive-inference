@@ -32,7 +32,8 @@ from adaptive_inference.colab.linux_recipes import (
 )
 from adaptive_inference.colab.nvml_linux import LinuxNvmlReader, NvmlUnavailableError
 from adaptive_inference.colab.profile import ColabProfile, validate_hardware_envelope, verify_colab_environment
-from adaptive_inference.colab.strata_adapter import read_container_memory, validate_iq3s_pack
+from adaptive_inference.colab.llamacpp_adapter import read_container_memory, validate_llamacpp_assets
+from adaptive_inference.colab.strata_adapter import validate_iq3s_pack
 from adaptive_inference.task_store import TaskStore
 
 try:
@@ -137,7 +138,15 @@ async def run_t4_suite(args: argparse.Namespace) -> dict[str, Any]:
     if not args.dry_run and sys.platform.startswith("linux"):
         local_dir.mkdir(parents=True, exist_ok=True)
         stage1["wheel"] = verify_colab_environment(profile)
-        stage1["iq3s_pack"] = validate_iq3s_pack(profile.pack_dir)
+        if profile.backend_kind == "llamacpp":
+            shards = sorted(p for p in profile.model_dir.glob("*.gguf") if "mmproj" not in p.name.lower())
+            mmprojs = sorted(p for p in profile.model_dir.glob("*mmproj*.gguf"))
+            stage1["iq3s_gguf"] = validate_llamacpp_assets(
+                model_path=shards[0] if shards else (profile.model_dir / "missing.gguf"),
+                mmproj_path=mmprojs[0] if mmprojs else None,
+            )
+        else:
+            stage1["iq3s_pack"] = validate_iq3s_pack(profile.pack_dir)
         worker_site_dirs = sorted((profile.worker_python.parent.parent / "lib").glob("python*/site-packages"))
         stage1["hermes"] = verify_hermes_installation(
             min_version=profile.hermes_version,

@@ -612,6 +612,7 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
             fake_python.write_bytes(b"python")
 
             profile = ColabProfile.t4_preset(
+                backend_kind="strata",
                 strata_dir=strata_dir,
                 host_python=fake_python,
                 local_state_dir=local_dir,
@@ -714,6 +715,7 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
             host_py.write_bytes(b"host-python")
             local_dir = root / "local_state"
             profile = ColabProfile.t4_preset(
+                backend_kind="strata",
                 strata_dir=strata_dir,
                 host_python=host_py,
                 local_state_dir=local_dir,
@@ -801,6 +803,93 @@ class ColabCliSubprocessTests(unittest.IsolatedAsyncioTestCase):
                 events,
                 ["adapter.init:ready_timeout=120.0", "adapter.start", "host.start:parked=False", "host.close"],
             )
+
+    async def test_colab_start_defaults_to_llamacpp_adapter_and_resolves_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            llama_dir = root / "llama"
+            bin_dir = llama_dir / "bin"
+            bin_dir.mkdir(parents=True, exist_ok=True)
+            fake_bin = bin_dir / "llama-server"
+            fake_bin.write_bytes(b"llama-server")
+            model_dir = root / "models"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            s1 = model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+            s2 = model_dir / "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf"
+            mm = model_dir / "mmproj-Qwen3.8-Flash-Next-BF16.gguf"
+            s1.write_bytes(b"s1")
+            s2.write_bytes(b"s2")
+            mm.write_bytes(b"mm")
+            local_dir = root / "local_state"
+            profile = ColabProfile.t4_preset(
+                llamacpp_dir=llama_dir,
+                model_dir=model_dir,
+                local_state_dir=local_dir,
+                gateway_port=_free_tcp_port(),
+            )
+            self.assertEqual(profile.backend_kind, "llamacpp")
+            exe, lib_dirs = cli._resolve_llamacpp_executable(profile)
+            self.assertEqual(exe, str(fake_bin))
+            self.assertEqual(lib_dirs, (str(bin_dir),))
+
+            profile_path = root / "profile-llamacpp.json"
+            profile_path.write_text(json.dumps(profile.to_dict(), indent=2), encoding="utf-8")
+
+            captured: dict = {}
+
+            class _InspectHost(ColabHost):
+                def __init__(self, gw_cfg, **kwargs):
+                    captured["adapter"] = kwargs["adapter"]
+                    captured["gw_cfg"] = gw_cfg
+                    kwargs["verify_local_posix"] = False
+                    kwargs["boot_observer_fn"] = lambda: {
+                        "source": LINUX_BOOT_SOURCE,
+                        "boot_id": "11111111-2222-4333-8444-555555555555",
+                        "btime": 1793560000,
+                        "hostname": "colab-llamacpp-test",
+                        "colab_release_tag": "test",
+                        "cgroup": "/jupyter-children",
+                    }
+                    super().__init__(gw_cfg, **kwargs)
+
+                async def start(self, *, parked: bool = True, timeout_s: float = 30.0):
+                    self.local_dir.mkdir(parents=True, exist_ok=True)
+                    self.control_token_path = self.local_dir / "control.token"
+                    self.control_token_path.write_text("test-token-placeholder-0123456789abcdef\n", encoding="utf-8")
+                    self.bound_control_url = "http://127.0.0.1:18199"
+                    self.bound_gateway_url = "http://127.0.0.1:18100/v1"
+                    self.closed = True
+                    return {"host_phase": "parked", "waiting_reason": "awaiting_demand"}
+
+                async def close(self, *, timeout_s: float = 30.0):
+                    self.closed = True
+                    self.close_result = {"closed": True}
+                    return self.close_result
+
+            args = type(
+                "Args",
+                (),
+                {
+                    "colab_command": "start",
+                    "profile": profile_path,
+                    "local_dir": local_dir,
+                    "persist_dir": None,
+                    "parked": True,
+                    "ready_file": None,
+                },
+            )()
+            with patch("adaptive_inference.colab.colab_host.ColabHost", _InspectHost):
+                res = await cli._colab_start(args)
+            self.assertTrue(res["closed"])
+            from adaptive_inference.colab.llamacpp_adapter import LlamaCppLinuxAdapter
+
+            self.assertIsInstance(captured["adapter"], LlamaCppLinuxAdapter)
+            self.assertEqual(captured["gw_cfg"].backend_kind, "llamacpp")
+            self.assertEqual(captured["adapter"].spec.executable, str(fake_bin))
+            self.assertEqual(captured["adapter"].spec.load_mode, "mmap")
+            self.assertEqual(captured["adapter"].spec.lazy_mode, "on")
+            self.assertEqual(captured["adapter"].spec.cache_ram_mib, 0)
+            self.assertEqual(captured["adapter"].spec.mmproj_path, mm)
 
 
 if __name__ == "__main__":
