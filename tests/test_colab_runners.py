@@ -564,5 +564,33 @@ class LiveColabE2eAndHelperTests(unittest.TestCase):
             self.assertNotIn("SECRET_TOKEN", nv_env)
 
 
+    def test_live_colab_e2e_gguf_and_audio_classifier_flags(self) -> None:
+        parser = live_colab_e2e.build_parser()
+        args = parser.parse_args(
+            [
+                "--tier",
+                "l4",
+                "--dry-run-plan",
+                "--h3-unet",
+                "minimax_h3_ref2va_pruned-Q4_K.gguf",
+                "--h3-clip",
+                "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+                "--h3-cfg",
+                "5.5",
+                "--video-prompt-extra",
+                "Maintain crisp wheel motion blur and consistent helmet/wing geometry.",
+                "--run-audio-classifier",
+            ]
+        )
+        plan = live_colab_e2e.build_dry_run_plan(args)
+        wf = plan["minimax_h3_workflow"]
+        self.assertEqual(wf["1"]["class_type"], "UnetLoaderGGUF")
+        self.assertEqual(wf["1"]["inputs"]["unet_name"], "minimax_h3_ref2va_pruned-Q4_K.gguf")
+        self.assertEqual(wf["2"]["class_type"], "CLIPLoaderGGUF")
+        self.assertEqual(wf["2"]["inputs"]["clip_name"], "qwen3vl_32b_minimax_h3-Q4_K_M.gguf")
+        self.assertEqual(wf["9"]["inputs"]["cfg"], 5.5)
+        self.assertTrue(args.run_audio_classifier)
+
+
 if __name__ == "__main__":
     unittest.main()

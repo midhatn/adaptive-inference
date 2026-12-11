@@ -469,11 +469,22 @@ def build_dry_run_plan(args: argparse.Namespace) -> dict[str, Any]:
     else:
         plan["partition_role"] = "heavy_autonomous_media_test_20step_141f"
         plan["turbo_workflow"] = build_turbo_q8_workflow(seed=args.image_seed)
+        h3_unet_name = getattr(args, "h3_unet", None) or DEFAULT_H3_UNET_SAFETENSORS
+        h3_clip_name = getattr(args, "h3_clip", None) or DEFAULT_H3_CLIP_SAFETENSORS
+        use_gguf = bool(args.use_gguf_loader or h3_unet_name.endswith(".gguf") or h3_clip_name.endswith(".gguf"))
+        if getattr(args, "video_prompt_extra", None):
+            h3_spec = dict(h3_spec)
+            h3_spec["visual"] = (
+                str(h3_spec.get("visual", "")).rstrip() + " " + str(args.video_prompt_extra).strip()
+            ).strip()
         plan["minimax_h3_workflow"] = build_minimax_h3_ref2va_workflow(
             ref_image_filename="turbo_q8_ref.png",
             prompt_spec=h3_spec,
             seed=args.video_seed,
-            use_gguf_loader=args.use_gguf_loader,
+            cfg=float(getattr(args, "h3_cfg", 5.0)),
+            unet_name=h3_unet_name,
+            clip_name=h3_clip_name,
+            use_gguf_loader=use_gguf,
         )
         plan["h3_prompt_spec"] = h3_spec
         plan["sampled_frame_indices"] = compute_sampled_frame_indices(
@@ -937,10 +948,32 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
         ref_dst = comfy_root / "input" / img_name
         shutil.copy2(img_src, ref_dst)
 
+        h3_prompt_spec = build_default_h3_prompt_spec()
+        if getattr(args, "video_prompt_extra", None):
+            h3_prompt_spec = dict(h3_prompt_spec)
+            h3_prompt_spec["visual"] = (
+                str(h3_prompt_spec.get("visual", "")).rstrip() + " " + str(args.video_prompt_extra).strip()
+            ).strip()
+        h3_unet_name = getattr(args, "h3_unet", None) or DEFAULT_H3_UNET_SAFETENSORS
+        h3_clip_name = getattr(args, "h3_clip", None) or DEFAULT_H3_CLIP_SAFETENSORS
+        h3_cfg = float(getattr(args, "h3_cfg", 5.0))
+        use_gguf = bool(args.use_gguf_loader or h3_unet_name.endswith(".gguf") or h3_clip_name.endswith(".gguf"))
+        result["h3_quant_evaluation"] = {
+            "mode": "explicit_gguf_ram_relief_eval" if use_gguf else "locked_int8_baseline",
+            "use_gguf_loader": use_gguf,
+            "unet_name": h3_unet_name,
+            "clip_name": h3_clip_name,
+            "cfg": h3_cfg,
+            "video_prompt_extra": getattr(args, "video_prompt_extra", None),
+        }
         h3_wf = build_minimax_h3_ref2va_workflow(
             ref_image_filename=img_name,
+            prompt_spec=h3_prompt_spec,
             seed=args.video_seed,
-            use_gguf_loader=args.use_gguf_loader,
+            cfg=h3_cfg,
+            unet_name=h3_unet_name,
+            clip_name=h3_clip_name,
+            use_gguf_loader=use_gguf,
         )
         h3_pid = _comfy_post_prompt(comfy_url, h3_wf)
         h3_res = _comfy_wait_prompt(comfy_url, h3_pid, nvml=nvml, timeout_s=5400.0)
@@ -992,14 +1025,35 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
                 }
 
         mp4_check = validate_media_output(vid_path)
+        audio_eval = None
+        if getattr(args, "run_audio_classifier", False):
+            import audio_review as _audio_review
+
+            audio_eval = _audio_review.evaluate_media_audio_files(
+                [vid_path],
+                technical_checks_passed=bool(mp4_check["passed"]),
+            )
+            audio_preflight = evaluate_audio_review_preflight(
+                method="calibrated_audio_classifier",
+                available=True,
+                executed=True,
+                technical_checks_passed=bool(mp4_check["passed"]),
+                listening_verdict="pass" if audio_eval.get("all_clips_passed") else "fail",
+            )
+        else:
+            audio_preflight = evaluate_audio_review_preflight(
+                method=None,
+                available=False,
+                executed=False,
+                technical_checks_passed=bool(mp4_check["passed"]),
+            )
         result["step4_verification"] = {
             "reference_image_sha256": _sha256_file(img_src),
             "video_sha256": _sha256_file(vid_path),
             "sampled_frames": frames_info,
             "mp4_validation": mp4_check,
-            "audio_review_preflight": evaluate_audio_review_preflight(
-                method=None, available=False, executed=False, technical_checks_passed=bool(mp4_check["passed"])
-            ),
+            "audio_review_preflight": audio_preflight,
+            "audio_classifier_evaluation": audio_eval,
         }
         result["phase8_clean_close"] = await host.close()
         return result
@@ -1053,6 +1107,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--image-seed", type=int, default=777)
     parser.add_argument("--video-seed", type=int, default=303)
     parser.add_argument("--use-gguf-loader", action="store_true")
+    parser.add_argument("--h3-unet", default=DEFAULT_H3_UNET_SAFETENSORS)
+    parser.add_argument("--h3-clip", default=DEFAULT_H3_CLIP_SAFETENSORS)
+    parser.add_argument("--h3-cfg", type=float, default=5.0)
+    parser.add_argument("--video-prompt-extra", default=None)
+    parser.add_argument("--run-audio-classifier", action="store_true")
     parser.add_argument("--revalidated-ram-floor-gib", type=float, default=48.0)
     parser.add_argument("--dry-run-plan", action="store_true")
     parser.add_argument("--output", type=Path)
