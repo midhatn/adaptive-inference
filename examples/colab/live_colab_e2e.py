@@ -747,6 +747,7 @@ async def _run_live_t4(args: argparse.Namespace) -> dict[str, Any]:
     reader = LinuxActivityReader(
         owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
         interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
+        restoring_active_fn=lambda: bool(host_ref and host_ref[0].adapter_restoring_active()),
     )
     host = ColabHost(
         gw_cfg,
@@ -947,6 +948,7 @@ async def _run_live_l4(args: argparse.Namespace) -> dict[str, Any]:
     reader = LinuxActivityReader(
         owned_pgids_fn=lambda: host_ref[0].owned_pgids() if host_ref else adapter.owned_pgids(),
         interactive_active_fn=lambda: bool(host_ref and host_ref[0].interactive_requests_active()),
+        restoring_active_fn=lambda: bool(host_ref and host_ref[0].adapter_restoring_active()),
     )
     host = ColabHost(
         gw_cfg,
