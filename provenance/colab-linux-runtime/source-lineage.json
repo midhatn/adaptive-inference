@@ -54,6 +54,11 @@
       "ast_sha256": "f158ea391bbb9468260ea0ed7d764e7df826dd0a53919c5e1757eaac553a1541",
       "sha256": "0054ecbcd4f271419695d4844c8e3020ea22c29e7bc150d73b0a28e71039c8f3",
       "source": "src/adaptive_inference/colab/strata_adapter.py"
+    },
+    "desktop/llamacpp_windows_adapter.py": {
+      "source": "src/adaptive_inference/desktop/llamacpp_windows_adapter.py",
+      "sha256": "6bab9a8d1e5563a24c6c8d7135e0a489eb00581a172a9a88a71a336488f67bd9",
+      "ast_sha256": "b1796a14895ead37a64ecae9fd6624d1c7d7b3f8741ddd8a3493a97bce610a2c"
     }
   },
   "baseline_runtime": {
