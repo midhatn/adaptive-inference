@@ -62,7 +62,8 @@ A roadmap entry is not a qualification receipt.
 | Desktop protection observation | A later qualification withheld model startup while a foreground game was active. That observation is not a gaming-performance benchmark or a completed qualification. |
 | Integrated M4 development | Bounded IQ3_S compiler/video foreground handoffs and automatic worker recovery with an exact completed result retained by the surviving tool host are accepted at their recorded scopes. Active compiler interruption now passes an installed SDK gate with scripted provider/signals; the observer correction has component evidence. Their physical qualification remains open. |
 | Restart development | Same-boot application close/reopen is accepted for the recorded tasks. The reboot-budget foundation is integrated, but the first actual reboot attempt expired before continuation; successful OS-reboot recovery remains open. |
-| Full always-on experience | Persistent everyday operation, broad foreground coverage, physical reboot recovery and native qualification of other engines remain development work. |
+| Linux/Colab `llama.cpp` runtime | Active default Linux/Colab engine (`LlamaCppLinuxAdapter`, `backend_kind="llamacpp"`, `ggml-org/llama.cpp` `b13171` / `88405c1af`, PR #46). Verified `real_end_to_end` on a dual 16 GB CUDA Linux workstation (locked `IQ3_S` text + 2-image CPU `mmproj` vision + `cpp17-stdout.v1` Tier-2 router park/restore + clean `0`-PID shutdown; Tier-1 shrink fails closed) and cold low-RAM `IQ3_S` load (`343.9 s`, `0` OOM) on Google Colab Tesla T4 (`11.5 GiB` free RAM); full Colab T4/L4 `llama.cpp` end-to-end runs in progress. Historical Colab Strata `v0.2.28`/`v0.2.29` receipts and legacy `backend_kind="strata"` remain preserved separately. |
+| Full always-on experience | Persistent everyday operation, broad foreground coverage, physical reboot recovery, live Colab T4/L4 qualification of the default `llama.cpp` adapter and native qualification of additional engines remain development work. |
 
 The [evidence ledger](docs/evidence.md) and its source-bound receipts define
 accepted results. Development work earns a released capability only after its
@@ -71,17 +72,26 @@ interrupted runs will remain identified as such.
 
 ## Milestones and dependency order
 
-**Next architectural direction — 11 December 2026 (replacing Strata with generalized inference engines, starting with `ggml-org/llama.cpp`):**
-Following PR #44 (`b1c6abd74c0a`) and the engine-agnostic runtime/runner hardening in `feat/tool-pgid-loopback-and-suite-gates` (active managed tool-PGID exclusion, loopback `control_host` enforcement, operational `restore_disk_gib` separation, fail-closed T4/L4 suite pass gates, and `live_colab_e2e.py` handoff call-contract fixes), development going forward transitions away from Strata toward generalized inference engines starting with [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) (`Config.backend_kind="llamacpp"` is already a first-class engine profile in `src/adaptive_inference/adapters.py`).
+**Active architectural direction — 11 December 2026 (`ggml-org/llama.cpp` master as default Linux/Colab engine):**
+Following PR #44 (`b1c6abd74c0a`), merged PR #45 (`690ec54`: active managed tool-PGID exclusion, loopback `control_host` enforcement, operational `restore_disk_gib` separation, fail-closed T4/L4 suite pass gates, and `live_colab_e2e.py` handoff call-contract fixes), and merged PR #46 (`7e8e8f3`: `feat/llamacpp-hybrid-adapter`), active Linux/Colab development uses [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp) (`LlamaCppLinuxAdapter`, default `backend_kind="llamacpp"` across `ColabProfile`, `ColabHost`, `cli.py`, and all six `examples/colab/` runners). Legacy `backend_kind="strata"`, the `0.4.0a1` Windows release, all 77 baseline predecessor modules, and all historical Strata receipts remain preserved and separately labeled.
 
-- **Locked model & quality baseline unchanged:** `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`, `general.architecture=qwen4exp`, split 2-shard GGUF with `per_layer_token_embd.weight` PLE and `GGML_TYPE_Q2_0 = 42`, plus `mmproj-Qwen3.8-Flash-Next-BF16.gguf`), `65,536` context, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning_budget_tokens=8192`, `experimental_speed_projection=False`. No switch to `Qwen4-35B-A3B` and no CoS.
-- **Hybrid GPU/CPU/RAM/SSD offloading parity in `llama.cpp`:** Upstream `ggml-org/llama.cpp` master natively supports `LLM_ARCH_QWEN4EXP` (`qwen4exp`), `per_layer_token_embd` (PLE), `GGML_TYPE_Q2_0`, `--mmap` / `--direct-io` SSD-to-RAM streaming, `--cpu-moe` / `--n-cpu-moe` / `--override-tensor` (`-ot`) hybrid MoE placement, GPU hot-expert caching (`--moe-cache-mib` / `--moe-cache-cpu-share`), `--fit` / `--fit-target` / `--fit-ctx`, quantized KV cache (`--cache-type-k q8_0 --cache-type-v q8_0`), CPU vision projector (`--mmproj ... --no-mmproj-offload`), and router lifecycle controls (`POST /models/load`, `POST /models/unload?wait=1`, `--sleep-idle-seconds`) alongside POSIX PGID full park/stop with distinct verified owner.
-- **Planned PR sequence:**
-  1. *PR #1 (`feat/tool-pgid-loopback-and-suite-gates`):* Engine-agnostic managed tool-PGID exclusion, loopback `control_host` enforcement, operational vs. fresh-install `restore_disk_gib`, fail-closed T4/L4 suite pass gates, `live_colab_e2e.py` handoff fixes, and this roadmap update.
-  2. *PR #2 (`feat/llamacpp-hybrid-adapter`):* Generalized `LlamaCppLinuxAdapter` replacing Strata as the active Linux/Colab backend in `ColabHost`, `ColabProfile`, `cli.py`, `setup_colab.py`, and `examples/colab/` runners, with hardware-partitioned live verification across local dual-V100, Colab Tesla T4 (low-RAM hybrid GPU/CPU/RAM/SSD), and Colab NVIDIA L4 (hybrid + `ComfyUI v0.47.4` Autonomous Media). All 77 baseline predecessor modules, the `0.4.0a1` release, and all historical Strata receipts remain untouched and separately labeled.
-  3. *PR #3 (`feat/lineage-py313-and-cold-mmap-ergonomics`):* Multi-Python 3.13+ AST lineage normalization in `tests/colab_linux_lineage.py` (keeping pinned `tests/ast_preservation.py` untouched) and cold-mmap PSI/non-streaming timeout ergonomics informed by live `llama.cpp` runs.
+- **Locked model & quality baseline unchanged:** `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`, `general.architecture=qwen4exp`, split 2-shard GGUF with `per_layer_token_embd.weight` PLE and `GGML_TYPE_Q2_0 = 42`, plus `mmproj-Qwen3.8-Flash-Next-BF16.gguf`), `65,536` context, `max_tokens=10923`, `q8_0` KV cache, `reasoning_effort="high"`, `reasoning_budget_tokens=8192` (`reasoning-budget = 8192` in the Router Mode INI; omitted from HTTP request bodies for `llamacpp` calls as required by `adapters.py`), `experimental_speed_projection=False`. No switch to `Qwen4-35B-A3B` and no CoS.
+- **Verified hybrid GPU/CPU/RAM/SSD parity in `ggml-org/llama.cpp` `b13171` (`88405c1af`):** Upstream CUDA 12.8 prebuilt binaries run natively on Ubuntu 24.04 (GLIBC 2.39, Colab runtimes) and Ubuntu 26.04 Linux workstations with native `LLM_ARCH_QWEN4EXP` (`qwen4exp`), lazy-mapped PLE (`per_layer_token_embd`), and `GGML_TYPE_Q2_0`. `LlamaCppLinuxAdapter` enforces `-lm mmap|auto` (`--load-mode`), `-lzm on|auto` (`--lazy-mode`), `-ngl all`, `-cmoe` (`--cpu-moe`), `--moe-cache-mib` (`6144` T4 / `12288` L4), `--moe-cache-cpu-share`, `--cache-ram 0`, `--fit off`, `LLAMA_MOE_CACHE_DIRECT_IO=1` on low-RAM T4 (explicitly rejecting superseded `--mmap`/`--direct-io` flags), `--cache-type-k q8_0 --cache-type-v q8_0`, CPU vision projector (`--mmproj` + `mmproj-offload = false`), and deterministic Router Mode (`--models-preset`, `--models-max 1`, `--no-models-autoload`, `POST /models/load`, `POST /models/unload?wait=1` with defensive `GET /models` fallback poll) combined with `PosixJob` PGID containment on `stop()` and distinct verified `owner_id` on restore. Tier-1 elastic VRAM shrink fails closed (`LlamaCppUnsupportedOperationError`) because `llama-server` releases VRAM only on full Tier-2 unload/park.
+- **Verified `real_end_to_end` Linux workstation receipt (`evidence_tier="real_end_to_end"`, PR #46 `00ced0b`, dual 16 GB CUDA Linux workstation, locked `IQ3_S` + CPU `mmproj`, `65536` ctx, `q8_0` KV, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning-budget=8192` in INI):**
+  - Warm `ColabHost` + `LlamaCppLinuxAdapter` start: `3.97 s`; Tier-1 shrink refused fail-closed (`LlamaCppUnsupportedOperationError`).
+  - Gateway `/v1/chat/completions` text: HTTP `200`, `finish_reason="stop"`, `8.18 s` (`~18.3 tok/s` decode).
+  - Gateway `/v1/chat/completions` CPU `mmproj` 2-image vision (`reasoning_budget_tokens` omitted from HTTP body): HTTP `200`, `finish_reason="stop"`, `5.86 s` (`~20.7 tok/s` decode).
+  - `cpp17-stdout.v1` tool handoff → Tier-2 router unload/park → CMake/g++/CTest build & exact SHA-256 verification (`3.36 s`) → auto-restore (`4.00 s`) with distinct verified `owner_id`.
+  - Clean `host.close()`: `0` compute PIDs remaining, full VRAM reclaimed.
+  - *Evidence boundary:* This workstation receipt does not substitute for live Google Colab Tesla T4 (15 GiB VRAM / ~12.7 GiB RAM) or NVIDIA L4 (23 GiB VRAM / ~52.2 GiB RAM + ComfyUI `v0.47.4`) qualification. An initial live Colab T4 probe (`b13171`, `-lm mmap -lzm on --moe-cache-mib 5120 --cache-ram 0 --fit off`, `LLAMA_MOE_CACHE_DIRECT_IO=1`) loaded the full 84 GiB `IQ3_S` + CPU `mmproj` + `65,536` ctx `q8_0` KV inside `11.535 GiB` free RAM in `343.9 s` with zero OOM before halting on a harness `timeout_s=900` argument check; full Colab T4 and L4 `llama.cpp` runs remain open below.
+- **PR sequence & remaining phases:**
+  1. *PR #45 (`690ec54`, **merged**):* Engine-agnostic managed tool-PGID exclusion, loopback `control_host` enforcement, operational vs. fresh-install `restore_disk_gib`, fail-closed T4/L4 suite pass gates, and `live_colab_e2e.py` handoff fixes.
+  2. *PR #46 (`7e8e8f3`, **merged**):* `LlamaCppLinuxAdapter` as default Linux/Colab engine across `ColabProfile`/`ColabHost`/`cli.py`/all 6 `examples/colab/` runners, live-hardware hardening (`owned_pgids()` liveness pruning, `LinuxActivityReader` interactive `/v1` external-idle preservation, `LinuxExecutable.from_path()` + `live_colab_e2e.py` T4 recipe wiring), and `real_end_to_end` dual 16 GB CUDA workstation verification.
+  3. *PR #47 (**this roadmap/docs migration**):* Migrate active Linux/Colab documentation (`PLAN.md`, `README.md`, `examples/colab/README.md`) from Strata to `ggml-org/llama.cpp` master while preserving all historical Strata receipts, model locks, freshness records, and evidence tiers.
+  4. *Next live Colab qualification phase:* Hardware-partitioned live Colab Tesla T4 (low-RAM `-lm mmap -lzm on` hybrid lifecycle/contention/C++/NVENC/recovery/soak) and live Colab NVIDIA L4 (`ggml-org/llama.cpp` `b13171` + `ComfyUI v0.47.4` Autonomous Media + `MiniMax-H3` GGUF `Q4_K_M` RAM-relief test).
+  5. *Follow-up ergonomics PR (`feat/lineage-py313-and-cold-mmap-ergonomics`):* Multi-Python 3.13+ AST lineage normalization in `tests/test_colab_linux_lineage.py` (keeping pinned `tests/ast_preservation.py` untouched) and cold-mmap PSI/non-streaming timeout ergonomics informed by live Colab T4/L4 `llama.cpp` runs.
 
-**Current continuation — 8 December 2026 (`feat/colab-t4-l4-always-on`):**
+**Historical Colab Strata baseline — 8 December 2026 (`feat/colab-t4-l4-always-on`, preserved):**
 A standalone Linux/Colab always-on runtime (`src/adaptive_inference/colab/` and
 `examples/colab/`) implements and verifies M1–M6 contracts on live Google Colab
 **Tesla T4** and **NVIDIA L4** GPUs, incrementally verified first on `Strata
@@ -179,7 +189,7 @@ audio are NOT marked passed):**
 - Offline zero-GPU validation added `examples/colab/audio_review.py` (`MIT/ast-finetuned-audioset-10-10-0.4593`, `5/5` negative controls rejected, `3/4` saved L4 MP4 passes with `step2_141f` failure preserved in `provenance/colab-l4/l4_audio_classifier_eval.json`, `replaces_human_listening=false`), `examples/colab/live_colab_e2e.py`, and real `ffmpeg`-derived faulty-MP4 sync rejection (`provenance/colab-l4/l4_real_mp4_sync_probe.json`).
 - Six live-hardware integration bugs caught on T4 were fixed (`cli.py` bundled `strata-control` Python + cold unparked `colab start`, `linux_activity.py` `/datalab/` prefix + ~1.0 s per-PID window / single-jiffy guard, `hermes_bridge.py` real `Hermes v0.23.6` `persistence_assembly` repository protocol, `boot_state.py` excluding `control.token`/`control-state.json`/`host.lock`/`runtime-owner.json` from snapshots, and `setup_colab.py` complete `Strata v0.2.29` `serve.server` config) and live-verified on Colab Linux CPU (`provenance/colab-linux-runtime/colab_cpu_pr44_fixes_live_verify.json`, `103/103` `test_colab_*` on Python `3.12.3`, zero `DeprecationWarning`s on real `Hermes v0.23.6`).
 - Retrying `L4 / SHAPE_STANDARD` for the `MiniMax-H3` GGUF `Q4_K_M` text-encoder RAM-relief test hit `FAILED_PRECONDITION` across `7` attempts (`2`, `1`, and `0` active GPUs; retained in `provenance/colab-l4/l4_gguf_q4km_provisioning_unavailable.json`, no alternate GPU tier substituted).
-- **Next incomplete work when resuming:** (1) L4 `MiniMax-H3` GGUF `Q4_K_M` RAM-relief run (`molbal/ComfyUI-GGUF` `35da9968d8ee` or merged upstream PRs `#481`/`#492`/`#493`) once L4 capacity returns; (2) visual quality iteration on `MiniMax-H3` 141-frame output plus independent human listening; (3) automatic inclusion of active tool child PGIDs in `owned_pgids_fn` when combining `LinuxActivityReader` with `run_linux_cpp_recipe`, plus live GPU smoke of the updated `cli.py` / `setup_colab.py` startup path; (4) upstream `strata-engine` Colab cgroup-path compatibility for pinned `--resident-experts`; (5) Windows physical active-tool / reboot continuation items retained below.
+- **Next incomplete work when resuming (reconciled 2026-12-11):** (1) L4 `MiniMax-H3` GGUF `Q4_K_M` RAM-relief run (`molbal/ComfyUI-GGUF` `35da9968d8ee` or merged upstream PRs `#481`/`#492`/`#493`) once L4 capacity returns, paired with default `ggml-org/llama.cpp` (`b13171`); (2) visual quality iteration on `MiniMax-H3` 141-frame output plus independent human listening (`replaces_human_listening=false`); (3) active managed tool child PGID exclusion **completed in PR #45 (`690ec54`)**, with dual 16 GB CUDA workstation `real_end_to_end` verified in PR #46 (`7e8e8f3`) and live Colab T4/L4 qualification of `LlamaCppLinuxAdapter`/`cli.py`/`setup_colab.py` next; (4) upstream `strata-engine` Colab cgroup-path compatibility for pinned `--resident-experts` **superseded for active Linux/Colab development by `ggml-org/llama.cpp` (`-lm mmap|auto`, `-lzm on|auto`, `--moe-cache-mib`, `--cache-ram 0`)** (retained only for legacy `--backend strata`); (5) Windows physical active-tool / reboot continuation items retained below.
 
 **Software Freshness Audit (`2026-12-08`, preserved alongside all tested evidence):**
 - `Niko1221/Strata`: Initial `v0.2.28` (`engine 0.1.73`) receipts preserved;
@@ -205,6 +215,12 @@ audio are NOT marked passed):**
   **the user explicitly rejected switching to `Qwen4-35B-A3B-GSQ-RCO-GGUF`**
   (logged in freshness record only; zero switch or download performed), and the
   verified baseline remains `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`).
+- `ggml-org/llama.cpp` (`2026-12-11` active Linux/Colab engine addendum):
+  Verified upstream release `b13171` (commit `88405c1af`, CUDA 12.8 prebuilt;
+  runs natively on Ubuntu 24.04 GLIBC 2.39 Colab runtimes and Ubuntu 26.04
+  Linux workstations), serving the unchanged locked
+  `ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF` (`IQ3_S`) + CPU
+  `mmproj-Qwen3.8-Flash-Next-BF16.gguf` baseline.
 
 **Previous continuation — 9 November 2026:** PRs #34–#39 are merged in dependency
 order at `f362ed0ed8c0f9f6552bd71c9c3ba9e8a847aa3a`. Its tree
@@ -403,13 +419,13 @@ and public reproduction retain their separate evidence boundaries.
 
 | ID | Deliverable | Depends on | Current status |
 | --- | --- | --- | --- |
-| M1 | One complete corrected handoff and agent-restart workflow | Existing foundation | Accepted for the bounded Windows/Strata/Hermes IQ3_S composition; Colab T4/L4 isolated-wheel & `IQ3_S` `Strata v0.2.28` + `v0.2.29` & `Hermes v0.23.6` baseline verified |
-| M2 | A practical persistent controller with durable waiting and clear user intent | M1 for live integration acceptance | Active: bounded Windows foreground/continuation/two-task run passed; headless `ColabHost` parked/demand/pause/resume/continue/cancel/stop verified live on T4 & L4 (`Strata v0.2.28` & `v0.2.29`); Windows persistent everyday use remains open |
-| M3 | Measured coexistence with real desktop applications | M2 for broad qualification; a bounded control-window policy now feeds M2 | Early Windows policy work active; Colab T4/L4 Tier-1 `POST /v1/vram` shrink/restore + Tier-2 `h264_nvenc`/CPU contention, yield and `recovery_s=5.0` hysteresis resume verified live (`v0.2.28` & `v0.2.29`); broad Windows desktop qualification planned |
-| M4 | Agent-driven compiler and GPU-tool handoffs | M1 and M2; foreground acceptance from M3 | Active: bounded Windows IQ3_S handoffs and automatic worker recovery accepted; Colab T4 live `cpp17-stdout.v1` active interruption/retry + `nvenc-testclip.v1` passed (`v0.2.28` & `v0.2.29`); L4 Autonomous Media 141f baseline (`v0.47.0`) vs adaptive `acquire_tool` park/restore (`v0.47.0` 8-step and `v0.47.4` 20-step) passed technical MP4 + real faulty-MP4 sync probes and calibrated `MIT/ast-finetuned-audioset` automated audio classification on `v0474_20step_141f` (`5/5` negative controls rejected; `step2_141f` failure retained; `replaces_human_listening=false`), while 20-step visual review still flagged frame-140 side-view artifacting and independent human listening + live autonomous Hermes tool-calling media loops remain open |
+| M1 | One complete corrected handoff and agent-restart workflow | Existing foundation | Accepted for the bounded Windows/Strata/Hermes IQ3_S composition; historical Colab T4/L4 isolated-wheel & `IQ3_S` `Strata v0.2.28` + `v0.2.29` & `Hermes v0.23.6` baseline verified; `ggml-org/llama.cpp` `b13171` (`88405c1af`) `real_end_to_end` `IQ3_S` text + CPU `mmproj` vision + `cpp17-stdout.v1` Tier-2 park/restore verified on dual 16 GB CUDA Linux workstation (PR #46); live Colab T4/L4 `llama.cpp` runs open |
+| M2 | A practical persistent controller with durable waiting and clear user intent | M1 for live integration acceptance | Active: bounded Windows foreground/continuation/two-task run passed; headless `ColabHost` parked/demand/pause/resume/continue/cancel/stop verified live on dual 16 GB CUDA Linux workstation (`ggml-org/llama.cpp` `b13171`, default `backend_kind="llamacpp"`; live Colab T4/L4 `llama.cpp` runs open) alongside retained T4 & L4 `Strata v0.2.28` & `v0.2.29` receipts; Windows persistent everyday use remains open |
+| M3 | Measured coexistence with real desktop applications | M2 for broad qualification; a bounded control-window policy now feeds M2 | Early Windows policy work active; default `ggml-org/llama.cpp` (`b13171`) fails closed on Tier-1 shrink (`LlamaCppUnsupportedOperationError`) and uses Tier-2 router unload/park + PGID containment (verified on dual 16 GB CUDA workstation; live Colab T4/L4 `llama.cpp` contention runs open); historical Colab T4/L4 Strata `v0.2.28` & `v0.2.29` Tier-1 `POST /v1/vram` shrink/restore + Tier-2 `h264_nvenc`/CPU contention receipts retained; broad Windows desktop qualification planned |
+| M4 | Agent-driven compiler and GPU-tool handoffs | M1 and M2; foreground acceptance from M3 | Active: bounded Windows IQ3_S handoffs and automatic worker recovery accepted; `ggml-org/llama.cpp` `b13171` dual 16 GB CUDA `cpp17-stdout.v1` Tier-2 router park → CMake/g++/CTest SHA-256 → distinct-owner auto-restore passed (`real_end_to_end`), with live Colab T4/L4 `llama.cpp` tool & Autonomous Media runs open; historical Colab T4 live `cpp17-stdout.v1` active interruption/retry + `nvenc-testclip.v1` (`v0.2.28` & `v0.2.29`) and L4 Autonomous Media 141f baseline (`v0.47.0`) vs adaptive `acquire_tool` park/restore (`v0.47.0` 8-step and `v0.47.4` 20-step) receipts retained (`5/5` negative controls rejected; `step2_141f` failure retained; `replaces_human_listening=false`), while 20-step visual review still flagged frame-140 side-view artifacting and independent human listening + live autonomous Hermes tool-calling media loops remain open |
 | M5 | Recovery across application restart, sleep/wake and computer reboot | M2 and supported M4 effect contracts | Active: Windows same-boot close/reopen accepted (OS reboot open); Colab T4/L4 `CLOCK_BOOTTIME` + `boot_id` + SQLite/Hermes `SessionDB` atomic snapshot sync/restore & crash orphan cleanup verified live |
-| M6 | A reproducible daily-use release with fault and soak qualification | M3, M4 and M5 for its advertised scope | Bounded Linux/Colab 3-cycle fault-injected soak + provenance receipts verified on T4 & L4; multi-hour/full-day Windows & Colab soak and passing visual/audio media quality remain open |
-| M7 | Broader engine and agent adapters using the same contracts | M2 contract stability; native acceptance follows M3–M6 | Staged expansion |
+| M6 | A reproducible daily-use release with fault and soak qualification | M3, M4 and M5 for its advertised scope | Bounded Linux/Colab 3-cycle fault-injected soak + provenance receipts verified on T4 & L4 (historical Strata baseline); multi-hour/full-day Windows & Colab soak (including live Colab T4/L4 soak under default `ggml-org/llama.cpp`) and passing visual/audio media quality remain open |
+| M7 | Broader engine and agent adapters using the same contracts | M2 contract stability; native acceptance follows M3–M6 | Active: `LlamaCppLinuxAdapter` (`ggml-org/llama.cpp` `b13171`) implemented as default Linux/Colab engine (PR #46, `real_end_to_end` dual 16 GB CUDA verified; Colab T4/L4 live runs open); legacy `StrataLinuxAdapter` preserved; Ollama/vLLM/SGLang/LM Studio/MLX-LM and additional agents remain staged |
 | M8 | Better policy and efficiency from measured evidence | Stable M3/M4 workloads and M6 baseline | Optional optimization |
 | M9 | Additional hardware and distributed resource ownership | Relevant M7 adapters and measured demand | Conditional research |
 
@@ -1231,8 +1247,11 @@ At that milestone's preflight, apply the newest stable supported version
 requirement to the **entire participating software stack**: Adaptive Inference,
 every engine and agent, orchestration/delegation plugins, custom nodes, tool
 servers, runtimes and resolved dependencies, benchmark/quality tools, and the
-supported host/driver environment. Strata 0.2.6 is only a minimum; any alternative
-engine or agent actually used follows the same test-time rule. Record official
+supported host/driver environment. For active Linux/Colab runs, `ggml-org/llama.cpp`
+`b13171` (`88405c1af`) is the verified minimum for native `qwen4exp`/PLE/`Q2_0` and
+Router Mode parity (while historical Strata 0.2.6 remains only a minimum for
+retained Windows/legacy Strata compositions); any engine or agent actually used
+follows the same test-time freshness rule. Record official
 sources, check dates, chosen and available versions, exact identities and any
 compatibility exceptions. An older component cannot silently count as an
 all-latest result. Freeze the resolved versions for comparable tuning and the
@@ -1510,8 +1529,8 @@ qualification. A submitted or merged PR is a separate delivery state.
 
 | Lane | Default progression and conditions |
 | --- | --- |
-| Reference composition | Keep Strata + Hermes as the first complete contract and regression anchor. |
-| Next native engine | Evaluate llama.cpp and Ollama first according to exact IQ3_S/model-format, platform and lifecycle support. Prove one second native adapter before expanding several at once. |
+| Reference compositions | Retain `0.4.0a1` Windows Strata + Hermes as the preserved historical contract and regression anchor; use `ggml-org/llama.cpp` (`b13171`+) + Hermes (`LlamaCppLinuxAdapter`, default `backend_kind="llamacpp"`) as the active Linux/Colab reference engine (verified `real_end_to_end` on a dual 16 GB CUDA Linux workstation in PR #46; live Colab T4/L4 runs next). |
+| Next native engine | Complete live Colab T4/L4 qualification for `LlamaCppLinuxAdapter`, then evaluate a Windows native `llama.cpp` adapter and Ollama according to exact `IQ3_S`/`qwen4exp`/PLE/`Q2_0`, platform and lifecycle support. Prove each native adapter before expanding several at once. |
 | Desktop server | Add LM Studio lifecycle support only through its verified interfaces and exact versions. |
 | Higher-throughput servers | Evaluate SGLang and vLLM after deployment/model compatibility is established. The current single-active-request gateway may need capability-aware integration with native batching; do not assume its desktop policy is an efficient datacenter policy. |
 | Apple-native execution | MLX-LM requires the actual supported Apple platform and compatible model representation; retain the current evidence level until available. |
@@ -1600,9 +1619,11 @@ model service are outside the current IQ3_S-only test constraint.
 The [cache-state assessment](docs/cache-state-research.md) adds a concrete
 efficiency path from the user-supplied Gandalf and cross-model KV papers:
 
-- First qualify same-model session save/restore through the existing native
-  Strata API after the current Continue saved task flow. Reuse the retained
-  implementation; do not build another file format or recovery store.
+- First qualify same-model session save/restore through the active backend's
+  native API (the retained Strata API on the historical Windows composition, or
+  `llama-server` slot state save/restore on `ggml-org/llama.cpp`) after the
+  current Continue saved task flow. Reuse the engine's native implementation;
+  do not build another file format or recovery store.
 - Keep optional native cache separate from durable task/effect authority.
   Bind complete hybrid state to one prefix and exact runtime/model identity;
   a missing or refused cache falls back to a clean re-prefill without replaying
@@ -1625,7 +1646,7 @@ capabilities. They do not block M2 or weaken its recovery and cleanup gates.
 
 The [precision assessment](docs/precision-research.md) identifies mixed precision
 already present in the retained engine and the existing optional
-`STRATA_PF_WMMA=1` expert-prompt path. After continuation qualification, evaluate
+`STRATA_PF_WMMA=1` expert-prompt path (applicable only to the retained Windows/legacy Strata precision lane). After continuation qualification, evaluate
 it on the same IQ3_S assets using control, candidate and restored-control runs,
 verified native-child configuration and actual kernel dispatch. Keep task
 validators and reasoning/output allowances intact; measure complete task time,
