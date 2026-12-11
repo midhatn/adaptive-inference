@@ -54,14 +54,23 @@ audio/video quality, sustained desktop performance or all M4 recovery cases.
 
 **Colab T4 & L4 Linux development:** a standalone, headless Linux/Colab runtime
 (`src/adaptive_inference/colab/`, `adaptive-inference colab ...`, and
-[Colab runners](examples/colab/README.md)) adds `pidfd`/PGID ownership, Linux
-NVML telemetry, `CLOCK_BOOTTIME` + `boot_id` durability with FUSE-safe atomic
-SQLite snapshots, `Strata v0.2.29` elastic VRAM + Tier-2 park/restore for
-`IQ3_S`, `Hermes v0.23.6` persistence, and `ComfyUI v0.47.4` capacity/media
-validation. Hardware-partitioned live Colab T4 and L4 receipts (`v0.2.28`/`v0.47.0`
-and `v0.2.29`/`v0.47.4`) plus retained material limitations (e.g., official 8-bit
-`safetensors` for MiniMax-H3, L4 1.2 GiB min free RAM, frame-140 visual drift,
-and incomplete semantic audio acceptance) are documented in the
+[Colab runners](examples/colab/README.md)) adds `pidfd`/PGID ownership (with
+managed tool-PGID exclusion and loopback-only `control_host`), Linux NVML
+telemetry, `CLOCK_BOOTTIME` + `boot_id` durability with FUSE-safe atomic SQLite
+snapshots, **`ggml-org/llama.cpp` (`b13171` / `88405c1af`, default
+`backend_kind="llamacpp"`)** hybrid GPU/CPU/RAM/SSD offloading + CPU `mmproj`
+vision + Router Mode/PGID Tier-2 park/restore for the locked `IQ3_S` baseline
+(failing closed on unsupported Tier-1 elastic VRAM shrink), `Hermes v0.23.6`
+persistence, and `ComfyUI v0.47.4` capacity/media validation. The `llama.cpp`
+adapter passed `real_end_to_end` verification on a dual 16 GB CUDA Linux
+workstation (warm start, text & 2-image CPU `mmproj` vision, `cpp17-stdout.v1`
+Tier-2 park/build/distinct-owner restore, and clean `0`-PID shutdown); live
+Colab T4 and L4 `llama.cpp` qualification runs remain next. Legacy
+`backend_kind="strata"` and historical hardware-partitioned live Colab T4 and L4
+receipts (`Strata v0.2.28`/`v0.2.29` + `ComfyUI v0.47.0`/`v0.47.4`) plus
+retained material limitations (official 8-bit `safetensors` for MiniMax-H3, L4
+1.2 GiB min free RAM, frame-140 visual drift, and incomplete semantic audio
+acceptance) remain preserved in the
 [evidence ledger](docs/evidence.md#google-colab-t4-and-l4-verification--8-december-2026).
 
 **Continuing this project with an AI or a team?** Start with
@@ -79,7 +88,7 @@ The same coordination should happen inside the agent's workflow. If it needs to 
 
 That continuity must also survive closing the application or restarting the computer. On returning, the agent should recover its original objective and saved progress, verify any interrupted action, and continue without losing completed work or blindly repeating a tool action. The [durable task foundation](docs/task-survival.md) and a bounded [installed-Hermes recovery adapter](examples/validation/windows_handoff/hermes/README.md) implement process continuation. Operating-system startup and physical reboot qualification remain part of the goal.
 
-This is the long-term goal across engines such as Strata and llama.cpp, and agents such as Hermes and OpenClaw. Shared hardware has limits; the project aims to minimize interference through measured adaptation, rather than promise unlimited simultaneous work. See the [always-on vision and acceptance criteria](docs/always-on-controller.md).
+This is the long-term goal across engines such as llama.cpp and Strata, and agents such as Hermes and OpenClaw. Shared hardware has limits; the project aims to minimize interference through measured adaptation, rather than promise unlimited simultaneous work. See the [always-on vision and acceptance criteria](docs/always-on-controller.md).
 
 **Accepted reference workflow:** one complete Windows workflow passes independent acceptance using the existing IQ3_S model, an explicitly owned Strata backend and installed Hermes. It detects real foreground interaction, releases and restores its backend, makes room for a checked GPU video encode, and finishes the agent's saved task after a worker restart. The [source-bound result](provenance/windows-handoff/controlled-11/README.md) includes the complete shutdown checks and retained unsuccessful attempts. This is a bounded qualification; persistent everyday operation, games and video playback, and computer-restart recovery are later milestones. The [automatic handoff controller](docs/automatic-handoff.md), [resource waiting](docs/resource-waiting.md) and [durable demand](docs/durable-demand.md) build on the existing request queue, execution-time feedback and independently checked task results. Model weights and quality settings remain unchanged.
 
@@ -193,9 +202,10 @@ hashes and provides a reusable launcher with a task picker and fresh run folder.
 | Foreground and tool handoff | Optional Windows host with observed activity, acknowledged native release, fresh capacity checks and same-quality restoration; one complete IQ3_S workflow accepted |
 | Installed-agent continuation | Pinned Hermes public middleware and native history; resource waiting outside generation and one verified worker restart without repeating the completed report write |
 | Durable demand | Trusted demand survives worker replacement; the bounded installed composition includes verified safe paused expiry and one explicit same-window continuation without resetting the task allowance |
-| Existing native integration | Pinned Strata memory/parking/lease patches and Hermes intent-tagging patches, with reconstruction verification |
+| Linux/Colab `llama.cpp` runtime | Headless `ColabHost` with `LlamaCppLinuxAdapter` (default `backend_kind="llamacpp"`, `ggml-org/llama.cpp` `b13171`), hybrid GPU/CPU/RAM/SSD `IQ3_S` + CPU `mmproj`, Router Mode + PGID Tier-2 park/restore, `pidfd`/NVML telemetry, `CLOCK_BOOTTIME` + atomic SQLite snapshots, and Linux C++/NVENC/ComfyUI recipes; legacy `backend_kind="strata"` preserved |
+| Historical Windows/legacy native integration | Pinned Strata memory/parking/lease patches and Hermes intent-tagging patches, with reconstruction verification |
 
-Engine profiles cover **Strata, llama.cpp, vLLM, SGLang, Ollama, LM Studio, MLX-LM and TGI**. Client recipes cover **Hermes, OpenClaw, Aider, OpenHands, Continue, Cline, Roo Code, LangGraph, AutoGen and CrewAI**. The [compatibility matrix](docs/integrations.md) distinguishes protocol contracts, documented configuration and actual application/native evidence. A profile is not a native GPU-memory plugin.
+Engine profiles cover **llama.cpp, Strata, vLLM, SGLang, Ollama, LM Studio, MLX-LM and TGI**. Client recipes cover **Hermes, OpenClaw, Aider, OpenHands, Continue, Cline, Roo Code, LangGraph, AutoGen and CrewAI**. The [compatibility matrix](docs/integrations.md) distinguishes protocol contracts, documented configuration and actual application/native evidence. A profile is not a native GPU-memory plugin.
 
 ## Architecture
 
@@ -214,9 +224,11 @@ flowchart LR
 
 The gateway never retries a generation on its own. Queued disconnected clients are removed; active disconnected requests are drained before another request is dispatched. If upstream completion becomes uncertain, the gateway stops dispatching and reports the state. It does not assume that closing an HTTP connection freed GPU memory.
 
-Generic profiles do not resize a backend's cache, move KV state or preempt native generation. These require explicit backend capabilities and native verification. Strata's richer resource controls are preserved in its integration, with separate evidence. See [architecture](docs/architecture.md) and [evidence](docs/evidence.md).
+Generic profiles do not resize a backend's cache, move KV state or preempt native generation. These require explicit backend capabilities and native verification. On Linux and Colab, `LlamaCppLinuxAdapter` provides verified Router Mode + POSIX PGID Tier-2 park/restore and hybrid GPU/CPU/RAM/SSD placement for `ggml-org/llama.cpp` (failing closed on unsupported Tier-1 elastic VRAM shrink); Strata's historical Windows/legacy elastic VRAM and parking controls remain preserved in its integration, with separate evidence. See [architecture](docs/architecture.md) and [evidence](docs/evidence.md).
 
 ## Evidence and lineage
+
+The latest Linux/Colab backend verification (`evidence_tier="real_end_to_end"`, PR #46) exercised **`ggml-org/llama.cpp` `b13171` (`88405c1af`, CUDA 12.8 prebuilt)** through `ColabHost` and `LlamaCppLinuxAdapter` on a dual 16 GB CUDA Linux workstation using the unchanged locked `IQ3_S` + CPU `mmproj` baseline (`65,536` context, `q8_0` KV, `max_tokens=10923`, `reasoning_effort="high"`, `reasoning-budget=8192` in INI). Warm host startup completed in `3.97 s` with fail-closed Tier-1 shrink refusal (`LlamaCppUnsupportedOperationError`); gateway `/v1/chat/completions` returned HTTP `200` (`finish_reason="stop"`) in `8.18 s` (`~18.3 tok/s`) for text and `5.86 s` (`~20.7 tok/s`) for 2-image CPU `mmproj` vision (`reasoning_budget_tokens` omitted from HTTP body); a `cpp17-stdout.v1` tool handoff performed Tier-2 router unload/park, CMake/g++/CTest build and exact SHA-256 verification (`3.36 s`), and auto-restore (`4.00 s`) with a distinct verified `owner_id`; and `host.close()` left `0` compute PIDs with full VRAM reclaimed. Live Colab T4 and L4 `llama.cpp` qualification runs remain separate and open.
 
 The latest [complete handoff qualification](provenance/windows-handoff/controlled-11/README.md) used **IQ3_S through the Windows Strata/Hermes composition**, retaining context 65,536, output allowance 10,923 and high/8,192 reasoning settings. Both independently checked arithmetic tasks succeeded on their first attempts. Two 45-second foreground animation windows met the declared 25-ms p95 paint-interval budget, a GPU encode produced 90 checked frames, and Hermes resumed its original task after a safe worker restart with one report write. These are measured paint-submission intervals, not physical input latency. Earlier baseline runs use different runtime/native revisions, so this result makes no comparative performance-improvement claim.
 
